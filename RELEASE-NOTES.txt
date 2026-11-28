@@ -1,0 +1,15 @@
+Patram 1.2.0 (version code 33)
+
+Text and watermark placement previews are now interactive:
+- Touch or drag on the page to move the mark.
+- Adjust text size between 6 and 120 points; text fits within the page.
+- Adjust watermark opacity from 5 to 100 percent.
+- Browse the selected pages and reset position before saving.
+- The same relative placement is applied across the selected pages.
+Preview renders the actual PDF mark with the same coordinate mapping used by
+export. Original page content remains vector/text/image content; no page
+rasterization is introduced by marking.
+
+Signed release build and full release lint passed. Backend tests passed for
+all four rotations, offset crop boundaries, selective pages, edge placement,
+invalid coordinates and cancellation.
