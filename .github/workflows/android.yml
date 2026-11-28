@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -21,6 +25,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
 
       - name: Verify preinstalled Android SDK
         shell: bash
@@ -31,7 +36,23 @@ jobs:
           java -version
 
       - name: Build and check
-        run: bash ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:lintVitalRelease
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            set +e
+            bash ./gradlew --no-daemon --console=plain --max-workers=2 :app:assembleDebug :app:lintVitalRelease 2>&1 | tee "$RUNNER_TEMP/patram-build.log"
+            result=${PIPESTATUS[0]}
+            set -e
+            if [ "$result" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ] || ! grep -Eqi 'status code 429|429 Too Many Requests|HTTP[^[:cntrl:]]*429' "$RUNNER_TEMP/patram-build.log"; then
+              exit "$result"
+            fi
+            delay=$((attempt * 60))
+            echo "Dependency server rate limit; retrying in ${delay}s (attempt ${attempt}/3)."
+            sleep "$delay"
+          done
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7.0.2
