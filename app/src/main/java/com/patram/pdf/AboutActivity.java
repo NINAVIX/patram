@@ -235,15 +235,37 @@ public final class AboutActivity extends Activity {
 
     private void donate() {
         String address = getString(R.string.support_upi_id).trim();
-        // Personal UPI IDs may reject app-launched payment intents even when
-        // manual transfers work. Do not imitate a verified merchant payment.
-        new MaterialAlertDialogBuilder(this).setTitle("Donate with UPI")
-                .setMessage("UPI ID: " + address + "\n\n"
-                        + "1. Copy the UPI ID below.\n"
-                        + "2. Open BHIM, Google Pay or your preferred UPI app.\n"
-                        + "3. Choose payment to a UPI ID and paste it.\n"
-                        + "4. Verify the recipient, choose an amount and confirm in your payment app.\n\n"
-                        + "Some payment apps restrict payments opened from external links. Entering the ID directly avoids that link flow.")
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(24), dp(8), dp(24), dp(8));
+        panel.addView(text("UPI ID: " + address, 16, ink, true));
+        panel.addView(text("Choose an amount to open a payment app, or copy the ID and pay manually. Verify the recipient in your payment app.", 14, muted, false));
+        com.google.android.material.textfield.TextInputLayout wrapper =
+                new com.google.android.material.textfield.TextInputLayout(this);
+        wrapper.setHint("Donation amount (INR)");
+        com.google.android.material.textfield.TextInputEditText amount =
+                new com.google.android.material.textfield.TextInputEditText(wrapper.getContext());
+        amount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        amount.setSingleLine(true);
+        amount.setText("1");
+        wrapper.addView(amount);
+        panel.addView(wrapper);
+        MaterialButton pay = new MaterialButton(this);
+        pay.setText("Pay by any UPI app");
+        pay.setAllCaps(false);
+        pay.setOnClickListener(view -> {
+            try {
+                String link = UpiPaymentRequest.build(address, getString(R.string.support_payee_name),
+                        amount.getText().toString(), "Support " + getString(R.string.brand_name));
+                wrapper.setError(null);
+                launchUpiPayment(link);
+            } catch (IllegalArgumentException exception) { wrapper.setError(exception.getMessage()); }
+        });
+        panel.addView(pay, new LinearLayout.LayoutParams(-1, dp(56)));
+        panel.addView(text("This is a personal UPI ID. Some apps may reject payment links. If that happens, copy the ID and enter it directly in your UPI app. Patram cannot confirm payment status.", 12, muted, false));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(panel);
+        new MaterialAlertDialogBuilder(this).setTitle("Donate with UPI").setView(scroll)
                 .setNegativeButton("Close", null)
                 .setPositiveButton("Copy UPI ID", (dialog, which) -> {
                     getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
@@ -251,6 +273,23 @@ public final class AboutActivity extends Activity {
                     android.widget.Toast.makeText(this, "UPI ID copied. Open your payment app to continue.",
                             android.widget.Toast.LENGTH_LONG).show();
                 }).show();
+    }
+
+    private void launchUpiPayment(String link) {
+        Intent payment = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
+        if (getPackageManager().queryIntentActivities(payment,
+                android.content.pm.PackageManager.MATCH_DEFAULT_ONLY).isEmpty()) {
+            new MaterialAlertDialogBuilder(this).setTitle("No UPI app available")
+                    .setMessage("Install a UPI app or use Copy UPI ID to pay from another device.")
+                    .setPositiveButton("Close", null).show();
+            return;
+        }
+        try { startActivity(Intent.createChooser(payment, "Pay by any UPI app")); }
+        catch (android.content.ActivityNotFoundException | SecurityException exception) {
+            new MaterialAlertDialogBuilder(this).setTitle("Could not open payment app")
+                    .setMessage("Use Copy UPI ID and enter it directly in your payment app.")
+                    .setPositiveButton("Close", null).show();
+        }
     }
 
     private void openLink(String url) {
