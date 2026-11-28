@@ -182,6 +182,7 @@ public final class AboutActivity extends Activity {
         section("App");
         LinearLayout app = card();
         addLink(app, "Source code on GitHub", R.string.project_url);
+        action(app, "Report a problem ↗", () -> reportProblem());
         action(app, "Open-source licenses", () -> new MaterialAlertDialogBuilder(this)
                 .setTitle("Open-source licenses")
                 .setItems(new String[]{"Patram · Apache 2.0", "PDFBox Android · Apache 2.0",
@@ -214,6 +215,22 @@ public final class AboutActivity extends Activity {
         String url = getString(resource).trim();
         if (url.isEmpty()) return;
         action(parent, label + " ↗", () -> openLink(url));
+    }
+
+    private void reportProblem() {
+        String version;
+        try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        catch (android.content.pm.PackageManager.NameNotFoundException exception) { version = "Unknown"; }
+        // Only basic app/device information is prefilled; documents and logs stay local.
+        Uri report = Uri.parse(getString(R.string.issues_url)).buildUpon()
+                .appendQueryParameter("app_version", version)
+                .appendQueryParameter("android_version", android.os.Build.VERSION.RELEASE)
+                .appendQueryParameter("device", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
+                .build();
+        new MaterialAlertDialogBuilder(this).setTitle("Report a problem")
+                .setMessage("Opens GitHub in your browser. A GitHub account is needed to submit a report. App version, Android version and device model are prefilled for you to review. Do not attach confidential documents or passwords.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Open GitHub", (dialog, which) -> openLink(report.toString())).show();
     }
 
     private void donate() {
