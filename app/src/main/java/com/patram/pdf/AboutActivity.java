@@ -235,13 +235,22 @@ public final class AboutActivity extends Activity {
 
     private void donate() {
         String address = getString(R.string.support_upi_id).trim();
-        // Keep the VPA's @ literal for payment apps that display encoded queries.
-        Uri payment = new Uri.Builder().scheme("upi").authority("pay")
-                .encodedQuery("pa=" + Uri.encode(address, "@")
-                        + "&pn=" + Uri.encode(getString(R.string.support_payee_name))
-                        + "&cu=INR&tn=" + Uri.encode("Support " + getString(R.string.brand_name)))
-                .build();
-        openLink(payment.toString());
+        // Personal UPI IDs may reject app-launched payment intents even when
+        // manual transfers work. Do not imitate a verified merchant payment.
+        new MaterialAlertDialogBuilder(this).setTitle("Donate with UPI")
+                .setMessage("UPI ID: " + address + "\n\n"
+                        + "1. Copy the UPI ID below.\n"
+                        + "2. Open BHIM, Google Pay or your preferred UPI app.\n"
+                        + "3. Choose payment to a UPI ID and paste it.\n"
+                        + "4. Verify the recipient, choose an amount and confirm in your payment app.\n\n"
+                        + "Some payment apps restrict payments opened from external links. Entering the ID directly avoids that link flow.")
+                .setNegativeButton("Close", null)
+                .setPositiveButton("Copy UPI ID", (dialog, which) -> {
+                    getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
+                            android.content.ClipData.newPlainText("UPI ID", address));
+                    android.widget.Toast.makeText(this, "UPI ID copied. Open your payment app to continue.",
+                            android.widget.Toast.LENGTH_LONG).show();
+                }).show();
     }
 
     private void openLink(String url) {
@@ -299,3 +308,4 @@ public final class AboutActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 }
+
