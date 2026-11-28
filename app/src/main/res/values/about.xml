@@ -1,7 +1,8 @@
 <resources>
     <string name="developer_name">NINAVI</string>
     <string name="developer_bio">This app is vibe coded by NINAVI.</string>
-    <string name="project_url" translatable="false"></string>
+    <string name="project_url" translatable="false">https://github.com/NINAVIX/patram</string>
+    <string name="issues_url" translatable="false">https://github.com/NINAVIX/patram/issues/new/choose</string>
     <string name="developer_url" translatable="false"></string>
     <string name="support_upi_id" translatable="false">ninavi@upi</string>
     <string name="support_payee_name" translatable="false">Mohit Mahendra Ghogare</string>
