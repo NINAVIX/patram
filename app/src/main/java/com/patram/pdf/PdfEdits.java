@@ -1,0 +1,119 @@
+package com.patram.pdf;
+
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
+import com.tom_roush.pdfbox.pdmodel.interactive.form.PDCheckBox;
+import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTextField;
+import java.io.File;
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
+
+final class PdfEdits {
+    private PdfEdits() {}
+
+    static void crop(byte[] bytes, List<Integer> pages, float margin, File output,
+                     BooleanSupplier canceled, IntConsumer progress) throws IOException {
+        if (!Float.isFinite(margin) || margin <= 0) throw new IOException("Use a positive crop margin.");
+        try (PDDocument pdf = PDDocument.load(bytes)) {
+            requireUnsigned(pdf);
+            int finished = 0;
+            for (int index : pages) {
+                if (canceled.getAsBoolean()) throw new InterruptedIOException();
+                var page = pdf.getPage(index);
+                var box = page.getCropBox();
+                if (margin * 2 >= Math.min(box.getWidth(), box.getHeight())) {
+                    throw new IOException("The crop margin is too large for page " + (index + 1) + ".");
+                }
+                page.setCropBox(new PDRectangle(box.getLowerLeftX() + margin, box.getLowerLeftY() + margin,
+                        box.getWidth() - 2 * margin, box.getHeight() - 2 * margin));
+                progress.accept(++finished);
+            }
+            pdf.save(output);
+        }
+    }
+
+    record Field(String name, String value, boolean checkbox) {}
+
+    static void cropSelection(byte[] bytes, List<Integer> pages, float[] selection, File output,
+                              BooleanSupplier canceled, IntConsumer progress) throws IOException {
+        if (selection.length != 4 || !Float.isFinite(selection[0]) || !Float.isFinite(selection[1])
+                || !Float.isFinite(selection[2]) || !Float.isFinite(selection[3])
+                || selection[0] < 0 || selection[1] < 0 || selection[2] > 1 || selection[3] > 1
+                || selection[2] - selection[0] < .01f || selection[3] - selection[1] < .01f)
+            throw new IOException("Invalid crop selection");
+        try (PDDocument pdf = PDDocument.load(bytes)) {
+            requireUnsigned(pdf);
+            int finished = 0;
+            for (int index : pages) {
+                if (canceled.getAsBoolean()) throw new InterruptedIOException();
+                var page = pdf.getPage(index);
+                var box = page.getCropBox();
+                float minX=1, minY=1, maxX=0, maxY=0;
+                int rotation = Math.floorMod(page.getRotation(), 360);
+                for (float x : new float[]{selection[0], selection[2]}) {
+                    for (float y : new float[]{selection[1], selection[3]}) {
+                        float u, v;
+                        switch (rotation) {
+                            case 90 -> { u=y; v=x; }
+                            case 180 -> { u=1-x; v=y; }
+                            case 270 -> { u=1-y; v=1-x; }
+                            default -> { u=x; v=1-y; }
+                        }
+                        minX=Math.min(minX,u); maxX=Math.max(maxX,u);
+                        minY=Math.min(minY,v); maxY=Math.max(maxY,v);
+                    }
+                }
+                page.setCropBox(new PDRectangle(box.getLowerLeftX()+minX*box.getWidth(),
+                        box.getLowerLeftY()+minY*box.getHeight(),
+                        (maxX-minX)*box.getWidth(), (maxY-minY)*box.getHeight()));
+                progress.accept(++finished);
+            }
+            pdf.save(output);
+        }
+    }
+
+    static List<Field> fields(byte[] bytes) throws IOException {
+        try (PDDocument pdf = PDDocument.load(bytes)) {
+            requireUnsigned(pdf);
+            var form = pdf.getDocumentCatalog().getAcroForm();
+            List<Field> fields = new ArrayList<>();
+            if (form == null || form.hasXFA()) return fields;
+            for (var field : form.getFieldTree()) {
+                if (field.isReadOnly()) continue;
+                if (field instanceof PDTextField) {
+                    fields.add(new Field(field.getFullyQualifiedName(), field.getValueAsString(), false));
+                } else if (field instanceof PDCheckBox box) {
+                    fields.add(new Field(field.getFullyQualifiedName(), Boolean.toString(box.isChecked()), true));
+                }
+            }
+            return fields;
+        }
+    }
+
+    static void fill(byte[] bytes, Field info, String value, File output) throws IOException {
+        try (PDDocument pdf = PDDocument.load(bytes)) {
+            requireUnsigned(pdf);
+            var form = pdf.getDocumentCatalog().getAcroForm();
+            if (form == null || form.hasXFA()) throw new IOException("Unsupported form");
+            var field = form.getField(info.name());
+            if (field == null || field.isReadOnly()) throw new IOException("Field is unavailable");
+            if (field instanceof PDCheckBox box) {
+                if (Boolean.parseBoolean(value)) box.check();
+                else box.unCheck();
+            } else if (field instanceof PDTextField text) {
+                text.setValue(value);
+            } else {
+                throw new IOException("Unsupported form field");
+            }
+            pdf.save(output);
+        }
+    }
+
+    private static void requireUnsigned(PDDocument pdf) throws IOException {
+        if (!pdf.getSignatureDictionaries().isEmpty()) throw new IOException("Digitally signed PDF");
+    }
+}

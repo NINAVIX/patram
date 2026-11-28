@@ -1,0 +1,10 @@
+<resources>
+    <string name="developer_name">NINAVI</string>
+    <string name="developer_bio">This app is vibe coded by NINAVI.</string>
+    <string name="project_url" translatable="false"></string>
+    <string name="developer_url" translatable="false"></string>
+    <string name="support_upi_id" translatable="false">ninavi@upi</string>
+    <string name="support_payee_name" translatable="false">Mohit Mahendra Ghogare</string>
+    <string name="community_url" translatable="false"></string>
+    <string name="youtube_url" translatable="false">https://www.youtube.com/@ninavi</string>
+</resources>

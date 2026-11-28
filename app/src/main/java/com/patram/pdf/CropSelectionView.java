@@ -1,0 +1,62 @@
+package com.patram.pdf;
+
+import android.content.Context;
+import android.graphics.*;
+import android.view.MotionEvent;
+import android.view.View;
+
+/** Selection coordinates use the displayed, rotated page, normalized to 0..1. */
+final class CropSelectionView extends View {
+    private Bitmap page;
+    private final RectF paper = new RectF(), selection = new RectF(.08f,.08f,.92f,.92f);
+    private final Paint paint = new Paint(3);
+    private int handle = -1;
+    private float lastX, lastY;
+    CropSelectionView(Context context) { super(context); setContentDescription("PDF crop preview. Drag corners to resize or drag inside to move selection."); }
+    void setPage(Bitmap bitmap) { if(page != null) page.recycle(); page=bitmap; invalidate(); }
+    void release() { if(page != null) page.recycle(); page=null; }
+    float[] bounds() { return new float[]{selection.left,selection.top,selection.right,selection.bottom}; }
+    void reset() { selection.set(0,0,1,1); invalidate(); }
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        canvas.drawColor(Color.rgb(35,35,40));
+        if(page==null) return;
+        float scale=Math.min((getWidth()-24f)/page.getWidth(),(getHeight()-24f)/page.getHeight());
+        float w=page.getWidth()*scale,h=page.getHeight()*scale;
+        paper.set((getWidth()-w)/2,(getHeight()-h)/2,(getWidth()+w)/2,(getHeight()+h)/2);
+        canvas.drawBitmap(page,null,paper,paint);
+        RectF r=new RectF(paper.left+selection.left*w,paper.top+selection.top*h,paper.left+selection.right*w,paper.top+selection.bottom*h);
+        paint.setColor(0x99000000); paint.setStyle(Paint.Style.FILL);
+        canvas.drawRect(paper.left,paper.top,paper.right,r.top,paint);
+        canvas.drawRect(paper.left,r.bottom,paper.right,paper.bottom,paint);
+        canvas.drawRect(paper.left,r.top,r.left,r.bottom,paint);
+        canvas.drawRect(r.right,r.top,paper.right,r.bottom,paint);
+        paint.setColor(0xff4de0bd); paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(3);
+        canvas.drawRect(r,paint);paint.setStyle(Paint.Style.FILL);
+        for(float x:new float[]{r.left,r.right})for(float y:new float[]{r.top,r.bottom})canvas.drawCircle(x,y,9,paint);
+    }
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        if(page==null || paper.width()<=0)return false;
+        float x=Math.max(0,Math.min(1,(e.getX()-paper.left)/paper.width()));
+        float y=Math.max(0,Math.min(1,(e.getY()-paper.top)/paper.height()));
+        if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
+            getParent().requestDisallowInterceptTouchEvent(true);
+            float tolerance=28*getResources().getDisplayMetrics().density;
+            handle=-1;
+            float[][] corners={{selection.left,selection.top},{selection.right,selection.top},{selection.left,selection.bottom},{selection.right,selection.bottom}};
+            float closest=tolerance;
+            for(int i=0;i<4;i++){float d=(float)Math.hypot((x-corners[i][0])*paper.width(),(y-corners[i][1])*paper.height());if(d<closest){closest=d;handle=i;}}
+            if(handle<0){ if(selection.contains(x,y))handle=4;else return true; }
+            lastX=x;lastY=y;return true;
+        }
+        if(e.getActionMasked()==MotionEvent.ACTION_MOVE && handle>=0){
+            if(handle==4){float dx=Math.max(-selection.left,Math.min(1-selection.right,x-lastX));float dy=Math.max(-selection.top,Math.min(1-selection.bottom,y-lastY));selection.offset(dx,dy);}
+            else {if(handle==0||handle==2)selection.left=Math.min(x,selection.right-.04f);else selection.right=Math.max(x,selection.left+.04f);
+                if(handle<2)selection.top=Math.min(y,selection.bottom-.04f);else selection.bottom=Math.max(y,selection.top+.04f);}
+            lastX=x;lastY=y;invalidate();return true;
+        }
+        if(e.getActionMasked()==MotionEvent.ACTION_UP || e.getActionMasked()==MotionEvent.ACTION_CANCEL){handle=-1;getParent().requestDisallowInterceptTouchEvent(false);performClick();return true;}
+        return true;
+    }
+    @Override public boolean performClick(){super.performClick();return true;}
+}

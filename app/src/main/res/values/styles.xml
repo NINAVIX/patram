@@ -1,0 +1,33 @@
+<resources>
+    <style name="PatramBaseTheme" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#5B3894</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSurface">#FFFAFF</item>
+        <item name="colorSurfaceContainerHigh">#F5EEFA</item>
+        <item name="colorOnSurface">#20192D</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#FFFAFF</item>
+        <item name="android:navigationBarColor">#FFFAFF</item>
+        <item name="android:windowBackground">#FFFAFF</item>
+        <item name="android:colorAccent">#5B3894</item>
+    </style>
+    <style name="PatramDarkBaseTheme" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#CCB7FF</item>
+        <item name="colorOnPrimary">#201332</item>
+        <item name="colorSurface">#000000</item>
+        <item name="colorSurfaceContainerHigh">#000000</item>
+        <item name="colorOnSurface">#FAF7FF</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:colorBackgroundFloating">#000000</item>
+        <item name="android:colorAccent">#CCB7FF</item>
+    </style>
+    <style name="PatramTheme" parent="PatramBaseTheme"/>
+    <style name="PatramDarkTheme" parent="PatramDarkBaseTheme"/>
+</resources>
+

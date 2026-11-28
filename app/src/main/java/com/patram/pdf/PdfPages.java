@@ -1,0 +1,86 @@
+package com.patram.pdf;
+
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.pdmodel.PDPage;
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import java.nio.file.Files;
+
+final class PdfPages {
+    private PdfPages() {}
+
+    static List<List<Integer>> ranges(String value, int count) {
+        List<List<Integer>> groups = new ArrayList<>();
+        for (String group : value.split(",", -1)) {
+            String[] ends = group.trim().split("-", -1);
+            if (ends.length > 2) throw new IllegalArgumentException();
+            int first = Integer.parseInt(ends[0].trim());
+            int last = ends.length == 1 ? first : Integer.parseInt(ends[1].trim());
+            if (first < 1 || last < first || last > count) throw new IllegalArgumentException();
+            List<Integer> pages = new ArrayList<>();
+            for (int page = first; page <= last; page++) pages.add(page - 1);
+            groups.add(pages);
+        }
+        return groups;
+    }
+
+    static void write(byte[] bytes, List<Integer> order, Set<Integer> rotations, int degrees, File output)
+            throws IOException {
+        try (PDDocument pdf = PDDocument.load(bytes)) {
+            int count = pdf.getNumberOfPages();
+            Set<Integer> kept = new HashSet<>(order);
+            if (order.isEmpty() || kept.size() != order.size()) throw new IOException("Invalid page order");
+            boolean originalOrder = order.size() == count;
+            for (int i = 0; i < order.size() && originalOrder; i++) originalOrder = order.get(i) == i;
+            if (!originalOrder) {
+                List<PDPage> pages = new ArrayList<>();
+                for (int index : order) {
+                    PDPage page = pdf.getPage(index);
+                    page.setMediaBox(page.getMediaBox());
+                    page.setCropBox(page.getCropBox());
+                    page.setRotation(page.getRotation());
+                    page.setResources(page.getResources());
+                    pages.add(page);
+                }
+                while (pdf.getNumberOfPages() > 0) pdf.removePage(pdf.getNumberOfPages() - 1);
+                for (PDPage page : pages) pdf.addPage(page);
+            }
+            for (int index = 0; index < order.size(); index++) {
+                if (rotations.contains(order.get(index))) {
+                    PDPage page = pdf.getPage(index);
+                    page.setRotation(Math.floorMod(page.getRotation() + degrees, 360));
+                }
+            }
+            pdf.save(output);
+        }
+        try (PDDocument check = PDDocument.load(output)) {
+            if (check.getNumberOfPages() != order.size()) throw new IOException("Unexpected page count");
+        }
+    }
+
+    static void split(byte[] bytes, List<List<Integer>> groups, File output, BooleanSupplier canceled)
+            throws IOException {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(output.toPath()))) {
+            int part = 0;
+            for (List<Integer> group : groups) {
+                if (canceled.getAsBoolean()) throw new IOException("Canceled");
+                File pdf = File.createTempFile("part-", ".pdf", output.getParentFile());
+                try {
+                    write(bytes, group, java.util.Collections.emptySet(), 0, pdf);
+                    zip.putNextEntry(new ZipEntry("part-" + (++part) + ".pdf"));
+                    Files.copy(pdf.toPath(), zip);
+                    zip.closeEntry();
+                } finally {
+                    pdf.delete();
+                }
+            }
+        }
+    }
+}

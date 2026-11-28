@@ -1,0 +1,67 @@
+package com.patram.pdf;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+final class PdfBatch {
+    interface Operation {
+        boolean write(byte[] input, File output) throws IOException;
+    }
+    record Input(String name, byte[] bytes) {}
+    record Entry(int index, String name, File output, String issue) {}
+
+    static List<Entry> process(List<Input> inputs, List<Integer> indices, Operation operation,
+                               File directory, BooleanSupplier canceled, IntConsumer progress) throws IOException {
+        List<Entry> results = new ArrayList<>();
+        try {
+            for (int index : indices) {
+                if (canceled.getAsBoolean()) throw new InterruptedIOException();
+                Input input = inputs.get(index);
+                File output = File.createTempFile("batch-", ".pdf", directory);
+                boolean keep = false;
+                try {
+                    keep = operation.write(input.bytes(), output);
+                    results.add(new Entry(index, input.name(), keep ? output : null,
+                            keep ? null : "Already optimized or no size savings"));
+                } catch (IOException | RuntimeException failure) {
+                    if (canceled.getAsBoolean()) throw new InterruptedIOException();
+                    results.add(new Entry(index, input.name(), null, "Processing failed"));
+                } finally {
+                    if (!keep) output.delete();
+                }
+                progress.accept(results.size());
+            }
+            if (canceled.getAsBoolean()) throw new InterruptedIOException();
+            return results;
+        } catch (IOException | RuntimeException failure) {
+            delete(results);
+            throw failure;
+        }
+    }
+
+    static void zip(List<Entry> results, File output, BooleanSupplier canceled) throws IOException {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(output.toPath()))) {
+            for (Entry entry : results) {
+                if (canceled.getAsBoolean()) throw new InterruptedIOException();
+                if (entry.output() == null) continue;
+                String name = entry.name().replaceFirst("(?i)\\.pdf$", "").replaceAll("[^a-zA-Z0-9._ -]", "_");
+                if (name.length() > 100) name = name.substring(0, 100);
+                zip.putNextEntry(new ZipEntry((entry.index() + 1) + "-" + name + ".pdf"));
+                Files.copy(entry.output().toPath(), zip);
+                zip.closeEntry();
+            }
+        }
+    }
+
+    static void delete(List<Entry> results) {
+        for (Entry entry : results) if (entry.output() != null) entry.output().delete();
+    }
+}

@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application'
+}
+
+def uploadSigning = ['PATRAM_UPLOAD_KEYSTORE', 'PATRAM_UPLOAD_STORE_PASSWORD',
+                     'PATRAM_UPLOAD_KEY_ALIAS', 'PATRAM_UPLOAD_KEY_PASSWORD']
+        .collectEntries { [(it): providers.environmentVariable(it).orNull] }
+def signingConfigured = uploadSigning.values().every { it }
+if (!signingConfigured && uploadSigning.values().any { it }) {
+    throw new GradleException('Set all four PATRAM_UPLOAD signing variables together.')
+}
+
+android {
+    namespace 'com.patram.pdf'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.patram.pdf'
+        minSdk 26
+        targetSdk 36
+        versionCode 33
+        versionName '1.2.0'
+    }
+    if (signingConfigured) {
+        signingConfigs {
+            upload {
+                storeFile file(uploadSigning.PATRAM_UPLOAD_KEYSTORE)
+                storePassword uploadSigning.PATRAM_UPLOAD_STORE_PASSWORD
+                keyAlias uploadSigning.PATRAM_UPLOAD_KEY_ALIAS
+                keyPassword uploadSigning.PATRAM_UPLOAD_KEY_PASSWORD
+            }
+        }
+        buildTypes.release.signingConfig = signingConfigs.upload
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'com.google.android.material:material:1.13.0'
+    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+}
+

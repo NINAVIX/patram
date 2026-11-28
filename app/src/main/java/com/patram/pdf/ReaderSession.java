@@ -1,0 +1,69 @@
+package com.patram.pdf;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import java.io.File;
+import java.io.IOException;
+
+/** Checkpoints the active reader so launcher returns can recover its screen. */
+final class ReaderSession {
+    private ReaderSession() {}
+
+    private static SharedPreferences preferences(Context context) {
+        return context.getSharedPreferences("reader_session", Context.MODE_PRIVATE);
+    }
+
+    static boolean readableFile(Context context, File file) {
+        if (file == null || !file.isFile()) return false;
+        try {
+            File parent = file.getCanonicalFile().getParentFile();
+            return parent.equals(new File(context.getFilesDir(), "reader").getCanonicalFile())
+                    || parent.equals(new File(context.getCacheDir(), "reader").getCanonicalFile());
+        } catch (IOException failure) {
+            return false;
+        }
+    }
+
+    static synchronized Bundle load(Context context) {
+        SharedPreferences saved = preferences(context);
+        String path = saved.getString("file", null);
+        if (path == null) return null;
+        if (!readableFile(context, new File(path))) {
+            saved.edit().clear().apply();
+            return null;
+        }
+        Bundle state = new Bundle();
+        state.putString("file", path);
+        state.putString("name", saved.getString("name", "document.pdf"));
+        state.putInt("page", saved.getInt("page", 0));
+        state.putInt("anchor_page", saved.getInt("anchor_page", 0));
+        state.putFloat("anchor_offset", saved.getFloat("anchor_offset", 0));
+        state.putFloat("zoom", saved.getFloat("zoom", 1));
+        state.putFloat("pan_fraction", saved.getFloat("pan_fraction", 0));
+        state.putBoolean("dark", saved.getBoolean("dark", false));
+        state.putBoolean("fullscreen", saved.getBoolean("fullscreen", false));
+        return state;
+    }
+
+    static synchronized void save(Context context, Bundle state) {
+        preferences(context).edit()
+                .putString("file", state.getString("file"))
+                .putString("name", state.getString("name"))
+                .putInt("page", state.getInt("page"))
+                .putInt("anchor_page", state.getInt("anchor_page"))
+                .putFloat("anchor_offset", state.getFloat("anchor_offset"))
+                .putFloat("zoom", state.getFloat("zoom", 1))
+                .putFloat("pan_fraction", state.getFloat("pan_fraction"))
+                .putBoolean("dark", state.getBoolean("dark"))
+                .putBoolean("fullscreen", state.getBoolean("fullscreen"))
+                .commit(); // Finish the small checkpoint before the process can be reclaimed.
+    }
+
+    static synchronized void clear(Context context, File document) {
+        SharedPreferences saved = preferences(context);
+        if (document != null && document.getAbsolutePath().equals(saved.getString("file", null))) {
+            saved.edit().clear().commit();
+        }
+    }
+}
