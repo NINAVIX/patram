@@ -1,12 +1,23 @@
-Patram 1.2.2 (version code 35)
+Patram 1.2.3 (version code 36)
 
-Donation compatibility fix:
-- Replaced external UPI payment intents with a copy-and-pay instruction dialog.
-- Copy UPI ID places the plain, verified UPI address on the clipboard.
-- Users open their payment app and enter the ID directly, a flow confirmed to
-  work by the developer when BHIM/Google Pay reject the app-launched link.
-- Patram does not start or confirm transactions, set an amount, or collect a PIN.
+UPI donation launch restored alongside Copy UPI ID.
+- Enter a positive INR amount with at most two decimal places.
+- Pay by any UPI app opens Android's generic UPI chooser.
+- Request includes recipient address/name, exact amount, INR currency,
+  a unique reference and a support note.
+- Android package visibility is scoped to UPI payment intent handlers.
+- No eligible app or launch failure shows an actionable message.
+- Copy UPI ID and manual-payment instructions remain available.
 
-This change avoids the rejected link flow. Actual payments remain subject to
-payment-app, bank and account rules. No payment was performed by automated tests.
+The recipient is a personal UPI ID. Payment apps may reject externally initiated
+payments to this account type. This implementation does not invent merchant
+codes, impersonate merchant status, or bypass payment-app/bank checks.
+Google documents verified merchant status as a prerequisite for its in-app
+merchant payment integration. Successful end-to-end payment is not guaranteed.
+Patram does not claim to verify payment settlement or collect a UPI PIN.
+
+Verification: standalone request tests passed for URI encoding, decimal amount,
+unique references, required parameters and invalid/injection input rejection.
+Device handoff and payment preview testing to be performed by the developer.
+No automated payment or PIN entry was attempted.
 
