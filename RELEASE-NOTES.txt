@@ -1,15 +1,12 @@
-Patram 1.2.0 (version code 33)
+Patram 1.2.2 (version code 35)
 
-Text and watermark placement previews are now interactive:
-- Touch or drag on the page to move the mark.
-- Adjust text size between 6 and 120 points; text fits within the page.
-- Adjust watermark opacity from 5 to 100 percent.
-- Browse the selected pages and reset position before saving.
-- The same relative placement is applied across the selected pages.
-Preview renders the actual PDF mark with the same coordinate mapping used by
-export. Original page content remains vector/text/image content; no page
-rasterization is introduced by marking.
+Donation compatibility fix:
+- Replaced external UPI payment intents with a copy-and-pay instruction dialog.
+- Copy UPI ID places the plain, verified UPI address on the clipboard.
+- Users open their payment app and enter the ID directly, a flow confirmed to
+  work by the developer when BHIM/Google Pay reject the app-launched link.
+- Patram does not start or confirm transactions, set an amount, or collect a PIN.
 
-Signed release build and full release lint passed. Backend tests passed for
-all four rotations, offset crop boundaries, selective pages, edge placement,
-invalid coordinates and cancellation.
+This change avoids the rejected link flow. Actual payments remain subject to
+payment-app, bank and account rules. No payment was performed by automated tests.
+
