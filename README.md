@@ -163,10 +163,17 @@ Copy the ID into your UPI app or scan the QR code below. Verify the recipient in
   <img src="app/src/main/res/drawable-nodpi/donation_qr.jpg" alt="UPI donation QR code for Patram" width="280" />
 </p>
 
+## F-Droid preparation
+
+Upstream listing files are available in [`fastlane/metadata/android/en-US/`](fastlane/metadata/android/en-US/). A candidate build recipe, signing considerations, and outstanding submission checks are documented in [`fdroid/README.md`](fdroid/README.md). Asset provenance is recorded in [`ASSETS.md`](ASSETS.md).
+
+Patram is not yet listed in the official F-Droid repository. The metadata workflow checks the listing and recipe; it does not certify inclusion or APK reproducibility.
+
 ## License
 
 Patram is distributed under the [Apache License 2.0](LICENSE).
 
 Third-party license texts and attribution are included in [`app/src/main/assets/notices/`](app/src/main/assets/notices/). Principal dependencies include Material Components for Android and PDFBox Android.
+
 
 
