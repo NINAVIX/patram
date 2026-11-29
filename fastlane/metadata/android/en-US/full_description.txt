@@ -1,0 +1,14 @@
+Patram is a lightweight PDF reader and toolkit for Android. Select documents through the system file picker, process them on your device, and export separate copies. No account or subscription is required.
+
+Read PDFs with continuous vertical scrolling, pinch zoom, full-screen controls, page navigation and text search. Resume your active reading session after backgrounding.
+
+Organize documents by merging, splitting, extracting, removing, reordering and rotating pages. Crop with a visual selection, add drawn signatures, and position text or watermarks using interactive previews. Adjust text size and watermark opacity before saving.
+
+Other utilities include compression, images to PDF, PDF to JPG, text and basic DOCX/XLSX exports, password tools, supported form fields, grayscale conversion, metadata, bookmarks and batch processing.
+
+Core PDF operations run on your device. Webpage conversion requires a network connection; external project links open in another app. Light and AMOLED dark themes are available.
+
+Cropping hides content outside a page boundary; it is not secure redaction. Drawn signatures are visual marks. Office exports reconstruct basic text and layout; scans need a text layer. Compression and conversions may change quality or representation. Reader save/share preserves source bytes.
+
+Optional support is available through a copyable UPI ID and QR code. Patram does not launch payments or collect a payment PIN.
+
