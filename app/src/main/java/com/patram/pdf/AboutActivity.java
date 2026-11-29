@@ -157,6 +157,19 @@ public final class AboutActivity extends Activity {
                 android.widget.Toast.makeText(this, "UPI ID copied", android.widget.Toast.LENGTH_SHORT).show();
             });
             support.addView(upi);
+            ImageView donationQr = new ImageView(this);
+            donationQr.setImageResource(R.drawable.donation_qr);
+            donationQr.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            donationQr.setContentDescription("Donation QR code. Scan in your UPI app.");
+            donationQr.setBackgroundColor(Color.WHITE);
+            donationQr.setPadding(dp(8), dp(8), dp(8), dp(8));
+            LinearLayout.LayoutParams qrLayout = new LinearLayout.LayoutParams(-1, dp(240));
+            qrLayout.topMargin = dp(12);
+            support.addView(donationQr, qrLayout);
+            TextView qrHint = text("Scan with your UPI app · Verify the recipient before paying", 12, 0xff664356, false);
+            qrHint.setGravity(Gravity.CENTER);
+            qrHint.setPadding(0, dp(12), 0, 0);
+            support.addView(qrHint);
         }
         if (!getString(R.string.youtube_url).trim().isEmpty()
                 || !getString(R.string.community_url).trim().isEmpty()) {
@@ -235,61 +248,19 @@ public final class AboutActivity extends Activity {
 
     private void donate() {
         String address = getString(R.string.support_upi_id).trim();
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(24), dp(8), dp(24), dp(8));
-        panel.addView(text("UPI ID: " + address, 16, ink, true));
-        panel.addView(text("Choose an amount to open a payment app, or copy the ID and pay manually. Verify the recipient in your payment app.", 14, muted, false));
-        com.google.android.material.textfield.TextInputLayout wrapper =
-                new com.google.android.material.textfield.TextInputLayout(this);
-        wrapper.setHint("Donation amount (INR)");
-        com.google.android.material.textfield.TextInputEditText amount =
-                new com.google.android.material.textfield.TextInputEditText(wrapper.getContext());
-        amount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        amount.setSingleLine(true);
-        amount.setText("1");
-        wrapper.addView(amount);
-        panel.addView(wrapper);
-        MaterialButton pay = new MaterialButton(this);
-        pay.setText("Pay by any UPI app");
-        pay.setAllCaps(false);
-        pay.setOnClickListener(view -> {
-            try {
-                String link = UpiPaymentRequest.build(address, getString(R.string.support_payee_name),
-                        amount.getText().toString(), "Support " + getString(R.string.brand_name));
-                wrapper.setError(null);
-                launchUpiPayment(link);
-            } catch (IllegalArgumentException exception) { wrapper.setError(exception.getMessage()); }
-        });
-        panel.addView(pay, new LinearLayout.LayoutParams(-1, dp(56)));
-        panel.addView(text("This is a personal UPI ID. Some apps may reject payment links. If that happens, copy the ID and enter it directly in your UPI app. Patram cannot confirm payment status.", 12, muted, false));
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(panel);
-        new MaterialAlertDialogBuilder(this).setTitle("Donate with UPI").setView(scroll)
+        new MaterialAlertDialogBuilder(this).setTitle("Donate with UPI")
+                .setMessage("UPI ID: " + address + "\n\n"
+                        + "Copy this ID, open your preferred UPI app, and paste it into the payment-to-UPI-ID option. "
+                        + "Or scan the QR code shown on the donation card. Verify the recipient before confirming in your payment app.")
                 .setNegativeButton("Close", null)
-                .setPositiveButton("Copy UPI ID", (dialog, which) -> {
-                    getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
-                            android.content.ClipData.newPlainText("UPI ID", address));
-                    android.widget.Toast.makeText(this, "UPI ID copied. Open your payment app to continue.",
-                            android.widget.Toast.LENGTH_LONG).show();
-                }).show();
+                .setPositiveButton("Copy UPI ID", (dialog, which) -> copyUpiId()).show();
     }
 
-    private void launchUpiPayment(String link) {
-        Intent payment = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
-        if (getPackageManager().queryIntentActivities(payment,
-                android.content.pm.PackageManager.MATCH_DEFAULT_ONLY).isEmpty()) {
-            new MaterialAlertDialogBuilder(this).setTitle("No UPI app available")
-                    .setMessage("Install a UPI app or use Copy UPI ID to pay from another device.")
-                    .setPositiveButton("Close", null).show();
-            return;
-        }
-        try { startActivity(Intent.createChooser(payment, "Pay by any UPI app")); }
-        catch (android.content.ActivityNotFoundException | SecurityException exception) {
-            new MaterialAlertDialogBuilder(this).setTitle("Could not open payment app")
-                    .setMessage("Use Copy UPI ID and enter it directly in your payment app.")
-                    .setPositiveButton("Close", null).show();
-        }
+    private void copyUpiId() {
+        getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
+                android.content.ClipData.newPlainText("UPI ID", getString(R.string.support_upi_id).trim()));
+        android.widget.Toast.makeText(this, "UPI ID copied. Open your payment app to continue.",
+                android.widget.Toast.LENGTH_LONG).show();
     }
 
     private void openLink(String url) {
@@ -347,4 +318,5 @@ public final class AboutActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 }
+
 
