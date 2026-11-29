@@ -1,0 +1,2 @@
+Removed payment-link launching and amount entry. Kept Copy UPI ID and manual-payment instructions, and added a donation QR code. Updated project documentation.
+
