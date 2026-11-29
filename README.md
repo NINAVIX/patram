@@ -147,8 +147,26 @@ Remove confidential information from documents, screenshots, and logs before sha
 
 For changes to PDF operations, check page count and order, inspect the output in another viewer, and confirm that original files remain intact. For visual edits, verify placement on rotated pages and existing crop boundaries. Reader changes should be checked for scrolling, zoom, full-screen behavior, session restoration, sharing, and printing.
 
+## Development
+
+Patram was vibe coded using AI-assisted development. Changes are reviewed and validated through builds, static checks, and focused testing. See the validation guidance below when contributing.
+
+## Donations
+
+Patram is free to use. Optional donations help support continued development.
+
+**UPI ID:** `ninavi@upi`
+
+Copy the ID into your UPI app or scan the QR code below. Verify the recipient in your payment app before confirming a transfer.
+
+<p align="center">
+  <img src="app/src/main/res/drawable-nodpi/donation_qr.jpg" alt="UPI donation QR code for Patram" width="280" />
+</p>
+
 ## License
 
 Patram is distributed under the [Apache License 2.0](LICENSE).
 
 Third-party license texts and attribution are included in [`app/src/main/assets/notices/`](app/src/main/assets/notices/). Principal dependencies include Material Components for Android and PDFBox Android.
+
+
