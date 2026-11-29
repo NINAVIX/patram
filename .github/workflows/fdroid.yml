@@ -1,0 +1,33 @@
+name: F-Droid metadata
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fdroid-metadata-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check upstream listing
+        run: python3 scripts/check-fdroid-listing.py
+      - name: Install F-Droid metadata tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y fdroidserver
+          fdroid --version
+      - name: Read and lint candidate recipe
+        working-directory: fdroid
+        run: |
+          fdroid readmeta
+          fdroid lint com.patram.pdf
+
