@@ -40,7 +40,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             set +e
-            bash ./gradlew --no-daemon --console=plain --max-workers=2 :app:assembleDebug :app:lintVitalRelease 2>&1 | tee "$RUNNER_TEMP/patram-build.log"
+            bash ./gradlew --no-daemon --console=plain --max-workers=2 :app:verifyReleaseDependencyPolicy :app:assembleDebug :app:lintVitalRelease 2>&1 | tee "$RUNNER_TEMP/patram-build.log"
             result=${PIPESTATUS[0]}
             set -e
             if [ "$result" -eq 0 ]; then
