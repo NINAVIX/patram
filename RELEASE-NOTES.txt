@@ -1,23 +1,11 @@
-Patram 1.2.3 (version code 36)
+Patram 1.2.4 (version code 37)
 
-UPI donation launch restored alongside Copy UPI ID.
-- Enter a positive INR amount with at most two decimal places.
-- Pay by any UPI app opens Android's generic UPI chooser.
-- Request includes recipient address/name, exact amount, INR currency,
-  a unique reference and a support note.
-- Android package visibility is scoped to UPI payment intent handlers.
-- No eligible app or launch failure shows an actionable message.
-- Copy UPI ID and manual-payment instructions remain available.
+- Removed payment-link launching, amount entry, UPI app discovery and request builder.
+- Kept Copy UPI ID and manual-payment guidance.
+- Added the supplied QR code below the UPI copy option in the donation card.
+- README now includes a Donations section with the QR and identifies Patram
+  as vibe coded using AI-assisted development.
 
-The recipient is a personal UPI ID. Payment apps may reject externally initiated
-payments to this account type. This implementation does not invent merchant
-codes, impersonate merchant status, or bypass payment-app/bank checks.
-Google documents verified merchant status as a prerequisite for its in-app
-merchant payment integration. Successful end-to-end payment is not guaranteed.
-Patram does not claim to verify payment settlement or collect a UPI PIN.
-
-Verification: standalone request tests passed for URI encoding, decimal amount,
-unique references, required parameters and invalid/injection input rejection.
-Device handoff and payment preview testing to be performed by the developer.
-No automated payment or PIN entry was attempted.
+QR verification: supplied image decoded locally to ninavi@upi with no fixed
+amount. The original image is bundled unchanged. No payment was initiated.
 
