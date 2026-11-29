@@ -8,7 +8,7 @@ Changelog: https://github.com/NINAVIX/patram/releases
 Donate: https://github.com/NINAVIX/patram#donations
 
 AutoName: 'Patram: PDF Tools'
-Summary: Read, organize and edit PDFs on your Android device
+Summary: Read, organize and edit PDFs
 Description: |-
   Read and edit PDFs on-device with a continuous reader, visual cropping,
   adjustable text and watermark placement, conversion and batch utilities.
@@ -34,5 +34,3 @@ AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
 CurrentVersion: 1.2.4
 CurrentVersionCode: 37
-
-
