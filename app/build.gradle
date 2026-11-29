@@ -41,4 +41,19 @@ dependencies {
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
 }
 
-
+// OpenCensus is flagged by the F-Droid bot in Android host-side test tooling.
+// It must never become a dependency shipped with the release app.
+tasks.register('verifyReleaseDependencyPolicy') {
+    group = 'verification'
+    description = 'Reject OpenCensus libraries in the release runtime dependency graph.'
+    doLast {
+        def forbidden = configurations.releaseRuntimeClasspath
+                .resolvedConfiguration.resolvedArtifacts
+                .findAll { it.moduleVersion.id.group == 'io.opencensus' }
+                .collect { it.moduleVersion.id.toString() }.unique().sort()
+        if (!forbidden.isEmpty()) {
+            throw new GradleException('OpenCensus found in release runtime: ' + forbidden.join(', '))
+        }
+        logger.lifecycle('Release runtime dependency policy passed: no OpenCensus artifacts.')
+    }
+}
