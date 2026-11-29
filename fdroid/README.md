@@ -33,7 +33,7 @@ Before requesting inclusion:
 - Validate all transitive dependency licenses and source availability with F-Droid tooling.
 - Explain the app's age and actual existing users under the current inclusion policy; do not invent usage figures.
 - Fork fdroiddata and submit this recipe via a merge request, or open a Request for Packaging and link this preparation.
-- Respond to reviewer feedback. No F-Droid submission has been made by these changes.
+- Respond to reviewer feedback on request #4898; inclusion remains pending.
 
 Sources:
 - https://f-droid.org/docs/Submitting_to_F-Droid_Quick_Start_Guide/
@@ -41,3 +41,40 @@ Sources:
 - https://f-droid.org/docs/Build_Metadata_Reference/
 - https://f-droid.org/docs/Reproducible_Builds/
 
+## Packaging request and automated dependency findings
+
+Packaging request: https://gitlab.com/fdroid/rfp/-/work_items/4898
+
+On 2026-11-29 the bot flagged OpenCensus API 0.31.0 and proto 0.2.0 in
+its broad Gradle dependency inventory. The published Maven POM for
+com.google.testing.platform:core:0.0.9-alpha03 declares both libraries;
+com.google.testing.platform:launcher:0.0.9-alpha03 also declares the proto.
+These are Android host-side test tooling, not Patram implementation libraries.
+
+The resolved releaseRuntimeClasspath was checked locally with Gradle 8.13
+and AGP 8.13.2 and contains neither library. The resolved root buildscript
+classpath also contains neither library. The bot inventory includes additional
+Android test tooling beyond those two resolved configurations. This distinction
+does not waive F-Droid's independent scanner or licensing review.
+
+Reproduce the release graph check:
+
+```sh
+./gradlew :app:dependencies --configuration releaseRuntimeClasspath
+./gradlew :app:verifyReleaseDependencyPolicy
+./gradlew buildEnvironment
+```
+
+The dependency policy task fails if any io.opencensus artifact enters the
+release runtime graph; Android CI runs it before building. No scanner findings
+are suppressed and no Android test tooling dependencies are forcibly excluded.
+
+The wrapper now pins Gradle 8.13's official binary distribution SHA-256:
+20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78.
+The local Gradle distribution ZIP was independently hashed and matches it.
+This change is on main; the published v1.2.4 tag and APK remain unchanged.
+
+Evidence:
+- https://dl.google.com/dl/android/maven2/com/google/testing/platform/core/0.0.9-alpha03/core-0.0.9-alpha03.pom
+- https://dl.google.com/dl/android/maven2/com/google/testing/platform/launcher/0.0.9-alpha03/launcher-0.0.9-alpha03.pom
+- https://services.gradle.org/distributions/gradle-8.13-bin.zip.sha256
