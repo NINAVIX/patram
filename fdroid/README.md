@@ -78,3 +78,25 @@ Evidence:
 - https://dl.google.com/dl/android/maven2/com/google/testing/platform/core/0.0.9-alpha03/core-0.0.9-alpha03.pom
 - https://dl.google.com/dl/android/maven2/com/google/testing/platform/launcher/0.0.9-alpha03/launcher-0.0.9-alpha03.pom
 - https://services.gradle.org/distributions/gradle-8.13-bin.zip.sha256
+
+## Submitted packaging review and independent verification
+
+A draft packaging merge request is open at
+https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60543 and is linked to
+request #4898. The submitted recipe pins the full v1.2.5 release commit
+4f91dc916b0c18a748a5e10325b5d48769e1da37 and uses the upstream Fastlane listing.
+
+Independent upstream verification on GitHub Ubuntu 24.04 passed on 2026-12-04:
+https://github.com/NINAVIX/patram/actions/runs/47274233234
+
+The job rebuilt the exact release commit with JDK 21, verified the published
+APK hash and signing certificate, and successfully compared the unsigned Linux
+rebuild with the signed release using apksigcopier. The binary class and extra
+signing-block scan with fdroidserver 2.4.6 also passed. Reports and the unsigned
+rebuild are in the workflow artifact.
+
+This does not replace the official F-Droid buildserver, source/dependency review,
+asset-rights review or inclusion decision. GitLab blocked fork pipelines before
+jobs ran and requested account verification. Following the F-Droid new-app MR
+template, maintainers have been asked to trigger upstream CI; no phone/card
+information or payment was submitted. The MR remains a draft pending those checks.
