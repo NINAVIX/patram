@@ -1,0 +1,1 @@
+Prepare F-Droid packaging with a verified Gradle download, a release dependency check, and no embedded SDK dependency metadata. PDF tools and reader behavior are unchanged.
