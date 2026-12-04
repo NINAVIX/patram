@@ -8,13 +8,6 @@ Changelog: https://github.com/NINAVIX/patram/releases
 Donate: https://github.com/NINAVIX/patram#donations
 
 AutoName: 'Patram: PDF Tools'
-Summary: Read, organize and edit PDFs
-Description: |-
-  Read and edit PDFs on-device with a continuous reader, visual cropping,
-  adjustable text and watermark placement, conversion and batch utilities.
-  No mandatory account or subscription. Scanned PDFs need a text layer for
-  text-based exports; crop changes are not secure redaction.
-
 RepoType: git
 Repo: https://github.com/NINAVIX/patram.git
 Binaries: https://github.com/NINAVIX/patram/releases/download/v%v/Patram-v%v-release.apk
@@ -22,7 +15,7 @@ Binaries: https://github.com/NINAVIX/patram/releases/download/v%v/Patram-v%v-rel
 Builds:
   - versionName: 1.2.5
     versionCode: 38
-    commit: v1.2.5
+    commit: 4f91dc916b0c18a748a5e10325b5d48769e1da37
     subdir: app
     gradle:
       - yes
