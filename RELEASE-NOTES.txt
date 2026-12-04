@@ -1,11 +1,11 @@
-Patram 1.2.4 (version code 37)
+Patram 1.2.5 (version code 38)
 
-- Removed payment-link launching, amount entry, UPI app discovery and request builder.
-- Kept Copy UPI ID and manual-payment guidance.
-- Added the supplied QR code below the UPI copy option in the donation card.
-- README now includes a Donations section with the QR and identifies Patram
-  as vibe coded using AI-assisted development.
+- Includes the F-Droid listing metadata and artwork attribution in the release tag.
+- Verifies the Gradle 8.13 distribution with its official SHA-256 checksum.
+- Checks that OpenCensus libraries are absent from release runtime dependencies.
+- Disables embedded SDK dependency metadata in APKs and App Bundles.
+- Pins Android SDK Build Tools 35.0.0 for consistent builds.
 
-QR verification: supplied image decoded locally to ninavi@upi with no fixed
-amount. The original image is bundled unchanged. No payment was initiated.
-
+PDF tools, reader behavior and copy-and-scan donations are unchanged.
+This release prepares packaging; F-Droid inclusion and reproducibility still
+require independent verification. The release uses the existing signing key.
