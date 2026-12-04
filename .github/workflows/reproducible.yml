@@ -32,8 +32,11 @@ jobs:
       - name: Install signature verification tools
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y apksigner apksigcopier fdroidserver
-          fdroid --version
+          sudo apt-get install --no-install-recommends -y apksigner apksigcopier python3-venv
+          python3 -m venv "$RUNNER_TEMP/fdroid-tools"
+          "$RUNNER_TEMP/fdroid-tools/bin/pip" install fdroidserver==2.4.6
+          echo "$RUNNER_TEMP/fdroid-tools/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/fdroid-tools/bin/fdroid" --version
           apksigner version
       - name: Verify upstream APK and compare signatures
         shell: bash
