@@ -13,12 +13,17 @@ if (!signingConfigured && uploadSigning.values().any { it }) {
 android {
     namespace 'com.patram.pdf'
     compileSdk 36
+    buildToolsVersion '35.0.0'
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
     defaultConfig {
         applicationId 'com.patram.pdf'
         minSdk 26
         targetSdk 36
-        versionCode 37
-        versionName '1.2.4'
+        versionCode 38
+        versionName '1.2.5'
     }
     if (signingConfigured) {
         signingConfigs {
