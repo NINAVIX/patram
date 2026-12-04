@@ -8,11 +8,11 @@ The upstream listing is under fastlane/metadata/android/en-US/. It includes titl
 
 ## Candidate build recipe
 
-Copy metadata/com.patram.pdf.yml from this directory into a checkout of fdroiddata. The recipe targets the existing v1.2.4 tag (version code 37) and the app Gradle module. No signing passwords, private key or external account are required to compile an unsigned release.
+Copy metadata/com.patram.pdf.yml from this directory into a checkout of fdroiddata. The recipe targets the v1.2.5 tag (version code 38) and the app Gradle module. No signing passwords, private key or external account are required to compile an unsigned release.
 
 Binaries and AllowedAPKSigningKeys request verification against the upstream signed APK. The listed SHA-256 fingerprint is public certificate data, not a secret key. This approach is intended to retain update compatibility with the GitHub APK, but reproducibility has NOT been verified. Do not claim signature compatibility through F-Droid until this check passes. If it fails, investigate the byte differences and build tool versions rather than removing the check without discussing the signing consequences.
 
-The existing tag is not rewritten by this preparation. Listing/attribution additions on main must be included in a future release tag if a reviewer needs them in the exact release checkout.
+The v1.2.5 release includes the listing, attribution, Gradle checksum and release dependency check. Earlier release tags have not been rewritten.
 
 ## Validation and remaining submission steps
 
@@ -21,7 +21,7 @@ On an appropriate Linux F-Droid build environment, run:
 ```sh
 fdroid readmeta
 fdroid lint com.patram.pdf
-fdroid build --test com.patram.pdf:37
+fdroid build --test com.patram.pdf:38
 ```
 
 Use F-Droid's official build environment and verification/publishing tools to check the upstream APK match. A GitHub Gradle build or metadata lint alone is not a substitute for F-Droid's scanner, isolated build and reproducibility checks.
@@ -72,7 +72,7 @@ are suppressed and no Android test tooling dependencies are forcibly excluded.
 The wrapper now pins Gradle 8.13's official binary distribution SHA-256:
 20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78.
 The local Gradle distribution ZIP was independently hashed and matches it.
-This change is on main; the published v1.2.4 tag and APK remain unchanged.
+These packaging changes are included in v1.2.5. The earlier v1.2.4 tag and APK remain unchanged.
 
 Evidence:
 - https://dl.google.com/dl/android/maven2/com/google/testing/platform/core/0.0.9-alpha03/core-0.0.9-alpha03.pom
