@@ -1,0 +1,83 @@
+name: Linux release verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/reproducible.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v1.2.5
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Rebuild exact release source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 4f91dc916b0c18a748a5e10325b5d48769e1da37
+          test -z "$(git status --porcelain)"
+          bash ./gradlew --no-daemon --console=plain --max-workers=2 :app:verifyReleaseDependencyPolicy :app:assembleRelease
+      - name: Install signature verification tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y apksigner apksigcopier fdroidserver
+          fdroid --version
+          apksigner version
+      - name: Verify upstream APK and compare signatures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p verification
+          curl --fail --location --retry 3 https://github.com/NINAVIX/patram/releases/download/v1.2.5/Patram-v1.2.5-release.apk -o verification/upstream.apk
+          echo 'bdb8997d43108faa21597678d11100d39f4026b6690224d9e0f45813ede53135  verification/upstream.apk' | sha256sum --check
+          apksigner verify --verbose --print-certs verification/upstream.apk | tee verification/signature.txt
+          grep -F '452c590d6b83531d1ca3f29bf7b267192642092c888ea2e82d27ea99f6f36a57' verification/signature.txt
+          apksigcopier compare --unsigned verification/upstream.apk app/build/outputs/apk/release/app-release-unsigned.apk 2>&1 | tee verification/reproducibility.txt
+      - name: Inspect APK differences
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib, zipfile
+          upstream = pathlib.Path('verification/upstream.apk')
+          rebuilt = pathlib.Path('app/build/outputs/apk/release/app-release-unsigned.apk')
+          if upstream.exists() and rebuilt.exists():
+              with zipfile.ZipFile(upstream) as a, zipfile.ZipFile(rebuilt) as b:
+                  changed = []
+                  for name in sorted(set(a.namelist()) | set(b.namelist())):
+                      left = a.read(name) if name in a.namelist() else None
+                      right = b.read(name) if name in b.namelist() else None
+                      if left != right:
+                          changed.append({'path': name, 'upstream': hashlib.sha256(left).hexdigest() if left is not None else None, 'rebuilt': hashlib.sha256(right).hexdigest() if right is not None else None})
+                  report = json.dumps(changed, indent=2)
+                  print(report)
+                  pathlib.Path('verification/entry-differences.json').write_text(report + '\n')
+          PY
+      - name: Scan release APK
+        if: always()
+        shell: bash
+        run: |
+          if test -f verification/upstream.apk && command -v fdroid >/dev/null; then
+            fdroid scanner --exit-code verification/upstream.apk 2>&1 | tee verification/scanner.txt
+            exit "${PIPESTATUS[0]}"
+          fi
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: Patram-v1.2.5-linux-verification
+          path: |
+            verification/
+            app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: warn
