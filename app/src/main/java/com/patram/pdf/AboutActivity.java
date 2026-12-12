@@ -28,11 +28,11 @@ public final class AboutActivity extends Activity {
         dark = getIntent().getBooleanExtra("dark", false);
         setTheme(dark ? R.style.PatramDarkTheme : R.style.PatramTheme);
         super.onCreate(state);
-        ink = dark ? 0xfffaf7ff : 0xff20192d;
-        muted = dark ? 0xffbfb7cb : 0xff645a72;
-        accent = dark ? 0xffccb7ff : 0xff5b3894;
-        canvas = dark ? Color.BLACK : 0xfffffaff;
-        surface = dark ? 0xff17121e : Color.WHITE;
+        ink = dark ? 0xfff3faf6 : 0xff102a24;
+        muted = dark ? 0xffabbfb6 : 0xff52665f;
+        accent = dark ? 0xff97e5c1 : 0xff12634f;
+        canvas = dark ? Color.BLACK : 0xfff3f6f3;
+        surface = dark ? 0xff101915 : Color.WHITE;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(canvas);
@@ -73,7 +73,7 @@ public final class AboutActivity extends Activity {
         hero.setGravity(Gravity.CENTER);
         hero.setPadding(dp(24), dp(26), dp(24), dp(26));
         GradientDrawable heroBackground = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                dark ? new int[]{0xff251b38, 0xff16101f} : new int[]{0xffeadcff, 0xfff7edff});
+                dark ? new int[]{0xff103e32, 0xff091e19} : new int[]{0xffccefdc, 0xffe9f9ce});
         heroBackground.setCornerRadius(dp(28));
         hero.setBackground(heroBackground);
         ImageView logo = new ImageView(this);
@@ -82,11 +82,15 @@ public final class AboutActivity extends Activity {
         TextView name = text("Patram", 30, ink, true);
         name.setPadding(0, dp(16), 0, dp(4));
         hero.addView(name);
-        hero.addView(text("PDF tools, thoughtfully made.", 15, muted, false));
+        hero.addView(text("PDF tools that work offline.", 15, muted, false));
         String version;
         try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
         catch (android.content.pm.PackageManager.NameNotFoundException exception) { version = ""; }
         TextView versionView = text("Version " + version, 12, accent, true);
+        GradientDrawable badge = new GradientDrawable();
+        badge.setColor(dark ? 0xff183e33 : 0xddffffff);
+        badge.setCornerRadius(dp(20));
+        versionView.setBackground(badge);
         versionView.setPadding(dp(14), dp(8), dp(14), dp(8));
         LinearLayout.LayoutParams versionLayout = new LinearLayout.LayoutParams(-2, -2);
         versionLayout.topMargin = dp(16);
@@ -298,7 +302,7 @@ public final class AboutActivity extends Activity {
         GradientDrawable background = new GradientDrawable();
         background.setColor(surface);
         background.setCornerRadius(dp(24));
-        background.setStroke(dp(1), dark ? 0xff30263d : 0xffeee5f4);
+        background.setStroke(dp(1), dark ? 0xff22372e : 0xffe0eae4);
         card.setBackground(background);
         content.addView(card, new LinearLayout.LayoutParams(-1, -2));
         return card;
@@ -318,5 +322,4 @@ public final class AboutActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 }
-
 

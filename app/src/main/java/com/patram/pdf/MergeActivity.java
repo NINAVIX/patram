@@ -101,14 +101,14 @@ public final class MergeActivity extends Activity {
 
     private void applyAppearance() {
         setTheme(dark ? R.style.PatramDarkTheme : R.style.PatramTheme);
-        INK = dark ? 0xfffaf7ff : 0xff20192d;
-        GREEN = dark ? 0xffccb7ff : 0xff5b3894;
-        MUTED = dark ? 0xffbfb7cb : 0xff645a72;
-        PAPER = dark ? Color.BLACK : 0xfffffaff;
-        surface = dark ? Color.BLACK : Color.WHITE;
-        control = dark ? 0xff20172e : 0xfff0e8ff;
-        dragHighlight = dark ? 0xff302044 : 0xffe9daff;
-        primaryLabel = dark ? 0xff201332 : Color.WHITE;
+        INK = dark ? 0xfff3faf6 : 0xff102a24;
+        GREEN = dark ? 0xff97e5c1 : 0xff12634f;
+        MUTED = dark ? 0xffabbfb6 : 0xff52665f;
+        PAPER = dark ? Color.BLACK : 0xfff3f6f3;
+        surface = dark ? 0xff101916 : Color.WHITE;
+        control = dark ? 0xff132c24 : 0xffdeefe6;
+        dragHighlight = dark ? 0xff244e40 : 0xffc3f2dc;
+        primaryLabel = dark ? 0xff10352b : Color.WHITE;
     }
 
     private void changeAppearance(boolean enabled) {
@@ -151,10 +151,15 @@ public final class MergeActivity extends Activity {
             }
             return insets;
         });
-        TextView brand = text(getString(R.string.brand_name), 22, INK);
+        TextView brand = text(getString(R.string.brand_name), 26, INK);
+        brand.setLetterSpacing(-.04f);
         brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.patram_icon);
+        header.addView(mark, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        brand.setPadding(dp(10), 0, 0, 0);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         android.widget.ImageButton about = new android.widget.ImageButton(this);
         about.setImageResource(R.drawable.about_icon);
@@ -162,7 +167,7 @@ public final class MergeActivity extends Activity {
         about.setPadding(dp(10), dp(10), dp(10), dp(10));
         about.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(dark ? 0x40ffffff : 0x305b3894),
-                background(dark ? 0xff291b3d : 0xffeadfff, 24), null));
+                background(dark ? 0xff14392e : 0xffd4eee1, 24), null));
         about.setOnClickListener(view -> startActivity(
                 new Intent(this, AboutActivity.class).putExtra("dark", dark)));
         about.setContentDescription("About Patram");
@@ -185,21 +190,29 @@ public final class MergeActivity extends Activity {
         LinearLayout hero = new LinearLayout(this);
         hero.setOrientation(LinearLayout.VERTICAL);
         hero.setPadding(dp(18), dp(16), dp(18), dp(16));
-        GradientDrawable panel = dark ? background(Color.BLACK, 24)
-                : new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xffd5b5ff, 0xfff3dfff, 0xffd9e1ff});
-        panel.setCornerRadius(dp(24));
-        panel.setStroke(dp(1), dark ? 0xff7158a1 : 0xffd6bdf9);
+        GradientDrawable panel = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                dark ? new int[]{0xff12372c, 0xff09211d} : new int[]{0xff104c40, 0xff126757});
+        panel.setCornerRadius(dp(30));
         hero.setBackground(panel);
-        LinearLayout.LayoutParams heroLayout = new LinearLayout.LayoutParams(-1, -2);
-        heroLayout.topMargin = dp(12);
-        content.addView(hero, heroLayout);
-        heading = text("PDF tools", 30, INK);
+        addSpaced(content, hero, -2, 16);
+        LinearLayout intro = new LinearLayout(this);
+        intro.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        intro.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        ImageView art = new ImageView(this);
+        art.setImageResource(R.drawable.paper_stack);
+        int artSize = getResources().getConfiguration().screenWidthDp < 360 ? 64 : 92;
+        intro.addView(art, new LinearLayout.LayoutParams(dp(artSize), dp(84)));
+        hero.addView(intro);
+        heading = text("", 26, Color.WHITE);
+        heading.setLetterSpacing(-.035f);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-        heading.setPadding(0, dp(4), 0, dp(2));
-        hero.addView(heading);
-        description = text("", 14, MUTED);
-        hero.addView(description);
+        copy.addView(heading);
+        description = text("", 14, 0xffd0eee2);
+        description.setPadding(0, dp(4), dp(4), 0);
+        copy.addView(description);
         mode = button("Images to PDF", false, () -> {
             if (imageMode && !sources.isEmpty()) {
                 chooseImageLayout();
@@ -216,13 +229,16 @@ public final class MergeActivity extends Activity {
             if (imageMode) switchInputMode();
             pickFiles();
         });
-        choose.setTextColor(dark ? 0xff211331 : Color.WHITE);
+        choose.setTextColor(0xff153628);
+        choose.setTextSize(16);
+        choose.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         choose.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x38201332),
-                background(dark ? 0xffd7bfff : 0xff52327d, 26), null));
-        addSpaced(hero, choose, 52, 12);
-        limits = text("", 12, MUTED);
-        limits.setPadding(0, dp(6), 0, 0);
+                android.content.res.ColorStateList.valueOf(0x38153628),
+                background(0xffcefa80, 28), null));
+        addSpaced(hero, choose, 54, 12);
+        limits = text("", 12, 0xffd0eee2);
+        limits.setGravity(Gravity.CENTER);
+        limits.setPadding(0, dp(10), 0, 0);
         hero.addView(limits);
 
         rows = new LinearLayout(this);
@@ -252,36 +268,37 @@ public final class MergeActivity extends Activity {
         retrySave = button("Save result", true, this::openSavePicker);
         addSpaced(content, retrySave, 48, 6);
 
-        TextView toolsHeading = text("Tools", 19, INK);
-        toolsHeading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        toolsHeading.setPadding(0, dp(12), 0, 0);
-        content.addView(toolsHeading);
+        section(content, "Read & edit");
         selectionHint = text("", 13, MUTED);
+        selectionHint.setPadding(0, dp(3), 0, dp(4));
         content.addView(selectionHint);
         pageTools.clear();
         merge = button("Merge PDF", false, this::prepareMerge);
-        addToolRow(content, merge, button("Compress PDF", false, this::chooseCompression));
-        addToolRow(content, button("Split PDF", false, () -> editPages("Split")),
-                button("Organize PDF", false, () -> editPages("Organize")));
-        addToolRow(content, button("Rotate PDF", false, () -> editPages("Rotate")),
-                button("PDF to JPG", false, () -> chooseMarks("PDF to JPG")));
         addToolRow(content, button("Open PDF viewer", false, () -> viewPdf(sources.get(0))),
                 button("Sign PDF", false, () -> signPdf(sources.get(0))));
-        styleToolCard(mode);
-        addSpaced(content, mode, 58, 8);
         addToolRow(content, button("Crop PDF", false, () -> choosePageEdit("Crop PDF")),
                 button("Add text", false, () -> chooseMarks("Add text")));
+        section(content, "Organize");
+        addToolRow(content, merge, button("Split PDF", false, () -> editPages("Split")));
+        addToolRow(content, button("Rotate PDF", false, () -> editPages("Rotate")),
+                button("Organize PDF", false, () -> editPages("Organize")));
+        section(content, "Convert & compress");
+        addToolRow(content, mode, button("PDF to JPG", false, () -> chooseMarks("PDF to JPG")));
         addToolRow(content, button("PDF to Word", false, () -> convertOffice(false)),
                 button("PDF to Excel", false, () -> convertOffice(true)));
+        Button compress = button("Compress PDF", false, this::chooseCompression);
+        styleToolCard(compress);
+        pageTools.add(compress);
+        addSpaced(content, compress, 60, 8);
         quickTools = button("Quick tools", true, this::showQuickTools);
-        quickTools.setTextColor(0xff361a2b);
+        quickTools.setTextColor(0xff143727);
         quickTools.setTextSize(13);
         quickTools.setPadding(dp(12), 0, dp(12), 0);
         quickTools.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.quick_tools_icon, 0, 0, 0);
         quickTools.setCompoundDrawablePadding(dp(5));
         quickTools.setElevation(dp(5));
         quickTools.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x30361a2b), background(0xffffa9c8, 25), null));
+                android.content.res.ColorStateList.valueOf(0x30361a2b), background(0xffcefa80, 25), null));
         android.widget.FrameLayout.LayoutParams quickLayout = new android.widget.FrameLayout.LayoutParams(
                 -2, dp(48), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         quickLayout.bottomMargin = dp(8);
@@ -301,8 +318,18 @@ public final class MergeActivity extends Activity {
             render();
     }
 
+    private void section(LinearLayout parent, String label) {
+        TextView title = text(label, 20, INK);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setLetterSpacing(-.025f);
+        title.setPadding(dp(2), dp(20), 0, dp(2));
+        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+        parent.addView(title);
+    }
+
     private void addSpaced(LinearLayout parent, View view, int height, int space) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(height));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        if (height > 0) view.setMinimumHeight(dp(height));
         params.topMargin = dp(space);
         parent.addView(view, params);
     }
@@ -330,15 +357,21 @@ public final class MergeActivity extends Activity {
             default -> 0xffbae5ff;
         };
         tile.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        tile.setPadding(dp(12), dp(4), dp(12), dp(4));
+        tile.setPadding(dp(12), dp(10), dp(8), dp(10));
+        tile.setStateListAnimator(null);
+        tile.setElevation(0);
+        tile.setLetterSpacing(0);
+        tile.setTextSize(14);
         tile.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         int[][] states = {{-android.R.attr.state_enabled}, {}};
         tile.setTextColor(new android.content.res.ColorStateList(states,
-                new int[]{dark ? 0xffa8a4ae : 0xff605a67, 0xff251c30}));
+                new int[]{dark ? 0xff9ca7a2 : 0xff57615e, dark ? accent : 0xff172823}));
         ToolIcons.apply(tile);
-        GradientDrawable enabled = background(accent, 20);
-        GradientDrawable disabled = background(dark ? Color.BLACK : 0xfff1edf2, 20);
-        disabled.setStroke(dp(1), dark ? 0xff3b3540 : 0xffded8e2);
+        GradientDrawable enabled = background(dark
+                ? android.graphics.Color.rgb(Color.red(accent)/4, Color.green(accent)/4, Color.blue(accent)/4)
+                : accent, 20);
+        GradientDrawable disabled = background(dark ? 0xff131615 : Color.WHITE, 20);
+        disabled.setStroke(dp(1), dark ? 0xff242a27 : 0xffe2e9e5);
         android.graphics.drawable.StateListDrawable fills = new android.graphics.drawable.StateListDrawable();
         fills.addState(states[0], disabled);
         fills.addState(states[1], enabled);
@@ -375,8 +408,8 @@ public final class MergeActivity extends Activity {
         button.setMinWidth(0);
         button.setMinimumWidth(0);
         button.setPadding(dp(4), 0, dp(4), 0);
-        int disabledText = dark ? 0xffa8a4ae : 0xff605a67;
-        int disabledFill = dark ? 0xff151218 : 0xfff1edf2;
+        int disabledText = dark ? 0xff9ca7a2 : 0xff57615e;
+        int disabledFill = dark ? 0xff171c1a : 0xfff1edf2;
         int[][] states = {{-android.R.attr.state_enabled}, {}};
         button.setTextColor(new android.content.res.ColorStateList(states,
                 new int[]{disabledText, primary ? primaryLabel : GREEN}));
@@ -400,12 +433,15 @@ public final class MergeActivity extends Activity {
         boolean singlePdf = !imageMode && sources.size() == 1;
         boolean canMerge = !imageMode && sources.size() >= 2;
         for (Button tool : pageTools) setEnabled(tool, !busy && singlePdf);
-        heading.setText(imageMode ? "Images to PDF" : "PDF tools");
-        description.setText(imageMode ? "Arrange JPG and PNG images before export."
-                : "Choose files to get started.");
-        selectionHint.setText(imageMode ? "PDF tools require a PDF selection."
-                : canMerge ? "Select only one PDF to use the individual tools."
-                : singlePdf ? "Add a second PDF to merge." : "Choose one PDF to edit or two or more to merge.");
+        heading.setText(imageMode ? "Images to PDF" : canMerge ? sources.size() + " PDFs selected"
+                : singlePdf ? "PDF ready" : "PDF workspace");
+        description.setText(imageMode ? "Arrange your photos before export."
+                : canMerge ? "Drag files to set the merge order."
+                : singlePdf ? "Choose a tool below or add another PDF."
+                : "Read, edit and combine files on your device.");
+        selectionHint.setText(imageMode ? "Choose a PDF to switch back to editing."
+                : canMerge ? "Keep one PDF selected to edit it."
+                : singlePdf ? "Add another PDF to merge files." : "Select one PDF to unlock editing.");
         mode.setText(imageMode && !sources.isEmpty() ? "Create PDF" : "Images to PDF");
         setEnabled(mode, !busy);
         themeButton.setEnabled(!busy);
@@ -529,6 +565,7 @@ public final class MergeActivity extends Activity {
         TextView title = text("Quick tools", 24, INK);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+        title.setPadding(0, 0, 0, dp(12));
         sheet.addView(title);
         int count = imageMode ? 0 : sources.size();
         sheet.addView(text("Choose a separate PDF", 13, MUTED));
@@ -705,7 +742,7 @@ public final class MergeActivity extends Activity {
         left.setMarginEnd(dp(8));
         row.addView(first, left);
         row.addView(second, new LinearLayout.LayoutParams(0, -1, 1));
-        addSpaced(sheet, row, 48, 6);
+        addSpaced(sheet, row, 58, 8);
     }
 
     private void comparePdfs() {

@@ -1,0 +1,5 @@
+- Find tools in three groups: Read & edit, Organize, and Convert & compress.
+- See which actions are available as you select one or more PDFs.
+- Enjoy a new green palette, original paper illustration and refreshed AMOLED dark mode.
+- Use updated reader controls and refreshed Quick tools styling.
+- Explore the refreshed About page.

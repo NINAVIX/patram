@@ -114,10 +114,12 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         });
         toolbar = new LinearLayout(this);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        toolbar.setPadding(dp(4), 0, dp(4), 0);
+        toolbar.setPadding(dp(8), dp(5), dp(8), dp(5));
         toolbar.addView(button("‹", "Back", this::finish), new LinearLayout.LayoutParams(dp(48), dp(52)));
         title = new TextView(this);
-        title.setTextSize(15);
+        title.setTextSize(16);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setPadding(dp(10), 0, dp(10), 0);
         title.setSingleLine();
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         toolbar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
@@ -136,6 +138,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         status.setText("Opening PDF…");
         readingArea.addView(status, new android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         navigation = new LinearLayout(this);
+        navigation.setPadding(dp(8), dp(6), dp(8), dp(6));
         navigation.setGravity(Gravity.CENTER_VERTICAL);
         previous = button("‹", "Previous page", () -> go(page - 1));
         navigation.addView(previous, new LinearLayout.LayoutParams(dp(48), dp(52)));
@@ -193,15 +196,22 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
 
     private void colors() {
         setTheme(dark ? R.style.PatramDarkTheme : R.style.PatramTheme);
-        int ink = dark ? 0xfff6efff : 0xff292332;
-        root.setBackgroundColor(dark ? Color.BLACK : 0xfffffaff);
+        int ink = dark ? 0xffedfaf3 : 0xff102a24;
+        root.setBackgroundColor(dark ? Color.BLACK : 0xfff3f6f3);
         title.setTextColor(ink);
         indicator.setTextColor(ink);
-        status.setTextColor(dark ? 0xffccb7ff : 0xff5b3894);
+        indicator.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        var tint = android.content.res.ColorStateList.valueOf(dark ? 0xff97e5c1 : 0xff12634f);
+        seek.setProgressTintList(tint);
+        seek.setThumbTintList(tint);
+        status.setTextColor(dark ? 0xff97e5c1 : 0xff12634f);
         for (MaterialButton button : new MaterialButton[]{previous, next, menu, (MaterialButton) toolbar.getChildAt(0)}) {
-            button.setTextColor(dark ? 0xffccb7ff : 0xff5b3894);
+            button.setTextColor(tint);
+            button.setCornerRadius(dp(24));
+            button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                    dark ? 0xff132c24 : 0xffdeefe6));
         }
-        image.setBackgroundColor(dark ? Color.BLACK : 0xffeeeaf1);
+        image.setBackgroundColor(dark ? Color.BLACK : 0xffdae4df);
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 :
                     android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS

@@ -8,7 +8,7 @@ The upstream listing is under fastlane/metadata/android/en-US/. It includes titl
 
 ## Candidate build recipe
 
-Copy metadata/com.patram.pdf.yml from this directory into a checkout of fdroiddata. The recipe targets the v1.2.5 tag (version code 38) and the app Gradle module. No signing passwords, private key or external account are required to compile an unsigned release.
+Copy metadata/com.patram.pdf.yml from this directory into a checkout of fdroiddata. The recipe targets the v1.3.0 tag (version code 39) and the app Gradle module. No signing passwords, private key or external account are required to compile an unsigned release.
 
 Binaries and AllowedAPKSigningKeys request verification against the upstream signed APK. The listed SHA-256 fingerprint is public certificate data, not a secret key. This approach is intended to retain update compatibility with the GitHub APK, but reproducibility has NOT been verified. Do not claim signature compatibility through F-Droid until this check passes. If it fails, investigate the byte differences and build tool versions rather than removing the check without discussing the signing consequences.
 
@@ -81,8 +81,8 @@ Evidence:
 
 ## Submitted packaging review and independent verification
 
-A draft packaging merge request is open at
-https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60543 and is linked to
+The previous packaging merge request was closed on December 4, 2026. See
+https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60543 and related
 request #4898. The submitted recipe pins the full v1.2.5 release commit
 4f91dc916b0c18a748a5e10325b5d48769e1da37 and uses the upstream Fastlane listing.
 
@@ -99,4 +99,4 @@ This does not replace the official F-Droid buildserver, source/dependency review
 asset-rights review or inclusion decision. GitLab blocked fork pipelines before
 jobs ran and requested account verification. Following the F-Droid new-app MR
 template, maintainers have been asked to trigger upstream CI; no phone/card
-information or payment was submitted. The MR remains a draft pending those checks.
+information or payment was submitted. The reviewer requested the full template and more than three months of maintenance.

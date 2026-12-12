@@ -1,11 +1,7 @@
-Patram 1.2.5 (version code 38)
+Patram 1.3.0 (version code 39)
 
-- Includes the F-Droid listing metadata and artwork attribution in the release tag.
-- Verifies the Gradle 8.13 distribution with its official SHA-256 checksum.
-- Checks that OpenCensus libraries are absent from release runtime dependencies.
-- Disables embedded SDK dependency metadata in APKs and App Bundles.
-- Pins Android SDK Build Tools 35.0.0 for consistent builds.
-
-PDF tools, reader behavior and copy-and-scan donations are unchanged.
-This release prepares packaging; F-Droid inclusion and reproducibility still
-require independent verification. The release uses the existing signing key.
+- Find tools in three groups: Read & edit, Organize, and Convert & compress.
+- See which actions are available as you select one or more PDFs.
+- Enjoy a new green palette, original paper illustration and refreshed AMOLED dark mode.
+- Use updated reader controls and refreshed Quick tools styling.
+- Explore the refreshed About page.
