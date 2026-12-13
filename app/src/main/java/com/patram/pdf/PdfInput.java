@@ -1,20 +1,41 @@
 package com.patram.pdf;
 
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
-import java.io.ByteArrayOutputStream;
+import com.tom_roush.pdfbox.io.MemoryUsageSetting;
+
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.function.BooleanSupplier;
+import java.nio.file.Files;
 
 final class PdfInput {
     private PdfInput() {}
 
-    static int pageCount(byte[] bytes) throws IOException {
-        String header = new String(bytes, 0, Math.min(bytes.length, 1024), StandardCharsets.US_ASCII);
-        if (!header.contains("%PDF-")) throw new UnsupportedFile();
+    static PDDocument open(File file) throws IOException {
+        return open(file, "");
+    }
 
-        try (PDDocument pdf = PDDocument.load(bytes)) {
+    static PDDocument open(File file, String password) throws IOException {
+        // Limit PDFBox scratch buffers, not the fidelity of the source document.
+        return PDDocument.load(file, password, MemoryUsageSetting.setupMixed(4L * 1024 * 1024)
+                .setTempDir(file.getParentFile()));
+    }
+
+    static int pageCount(File file) throws IOException {
+        byte[] header = new byte[1024];
+        int length = 0;
+        try (InputStream input = Files.newInputStream(file.toPath())) {
+            while (length < header.length) {
+                int count = input.read(header, length, header.length - length);
+                if (count < 0) break;
+                length += count;
+            }
+        }
+        if (!new String(header, 0, length, StandardCharsets.US_ASCII).contains("%PDF-")) {
+            throw new UnsupportedFile();
+        }
+        try (PDDocument pdf = open(file)) {
             if (pdf.isEncrypted()) throw new EncryptedFile();
             int pages = pdf.getNumberOfPages();
             if (pages < 1) throw new IOException("Empty PDF");
@@ -24,19 +45,4 @@ final class PdfInput {
 
     static final class UnsupportedFile extends IOException {}
     static final class EncryptedFile extends IOException {}
-    static final class SizeLimitExceeded extends IOException {}
-    static final class ReadCanceled extends IOException {}
-
-    static byte[] readLimited(InputStream input, int limit, BooleanSupplier canceled) throws IOException {
-        if (input == null) throw new IOException("Provider returned no input");
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        byte[] buffer = new byte[8192];
-        while (true) {
-            if (canceled.getAsBoolean()) throw new ReadCanceled();
-            int read = input.read(buffer);
-            if (read == -1) return output.toByteArray();
-            if (read > limit - output.size()) throw new SizeLimitExceeded();
-            output.write(buffer, 0, read);
-        }
-    }
 }

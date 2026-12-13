@@ -1,0 +1,15 @@
+Patram processes PDFs on your device. It has no sign-in, ads, analytics SDK or automatic crash reporting.
+
+Local storage
+
+Patram keeps private copies of selected documents, drafts (including typed text and signature strokes), unsaved exports and batch results for recovery. Use Clear workspace to discard them after saving. Passwords are excluded from drafts.
+
+The reader can remember one active session, including position and session bookmarks. About → Storage & privacy lets you disable resume, clear the saved position and remove eligible temporary copies from previous sessions. Closing the reader ends the session. Temporary copies may remain until cleanup. Clearing app data removes private work. Files exported elsewhere remain with the chosen provider.
+
+Network and sharing
+
+Web page to PDF uses the internet when you request a page. Websites and their resource providers receive network requests that may include your IP address and the URL you enter. Avoid confidential URLs. Patram disables JavaScript, cookies, local file access and DOM storage for conversion.
+
+Your file provider may use the network, including when Patram reads back a saved file for verification. Sharing, printing, opening links or reporting an issue sends information to the apps and services you choose. GitHub reports may be public. Keep private files and passwords out of reports.
+
+Donations are optional. Copying the UPI ID puts it on the system clipboard. Your payment app handles payments.

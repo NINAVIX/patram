@@ -26,6 +26,7 @@ final class ReaderSession {
     }
 
     static synchronized Bundle load(Context context) {
+        if (!remember(context)) return null;
         SharedPreferences saved = preferences(context);
         String path = saved.getString("file", null);
         if (path == null) return null;
@@ -42,11 +43,27 @@ final class ReaderSession {
         state.putFloat("zoom", saved.getFloat("zoom", 1));
         state.putFloat("pan_fraction", saved.getFloat("pan_fraction", 0));
         state.putBoolean("dark", saved.getBoolean("dark", false));
+        state.putBoolean("invert", saved.getBoolean("invert", false));
+        state.putString("bookmarks", saved.getString("bookmarks", ""));
         state.putBoolean("fullscreen", saved.getBoolean("fullscreen", false));
         return state;
     }
 
+    static boolean remember(Context context) {
+        return context.getSharedPreferences("privacy", Context.MODE_PRIVATE).getBoolean("resume", true);
+    }
+
+    static synchronized void remember(Context context, boolean enabled) {
+        context.getSharedPreferences("privacy", Context.MODE_PRIVATE).edit().putBoolean("resume", enabled).apply();
+        if (!enabled) forget(context);
+    }
+
+    static synchronized void forget(Context context) {
+        preferences(context).edit().clear().apply();
+    }
+
     static synchronized void save(Context context, Bundle state) {
+        if (!remember(context)) return;
         preferences(context).edit()
                 .putString("file", state.getString("file"))
                 .putString("name", state.getString("name"))
@@ -56,6 +73,8 @@ final class ReaderSession {
                 .putFloat("zoom", state.getFloat("zoom", 1))
                 .putFloat("pan_fraction", state.getFloat("pan_fraction"))
                 .putBoolean("dark", state.getBoolean("dark"))
+                .putBoolean("invert", state.getBoolean("invert"))
+                .putString("bookmarks", state.getString("bookmarks", ""))
                 .putBoolean("fullscreen", state.getBoolean("fullscreen"))
                 .commit(); // Finish the small checkpoint before the process can be reclaimed.
     }

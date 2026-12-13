@@ -30,8 +30,10 @@ for path in images:
         require((width, height) == (512, 512), 'Listing icon must be 512x512')
 
 recipe = (root / 'fdroid/metadata/com.patram.pdf.yml').read_text(encoding='utf-8-sig')
-require('versionCode: ' + version in recipe, 'Candidate recipe version differs from app')
+gradle = (root / 'app/build.gradle').read_text()
+name = re.search(r"""versionName\s+['"]([^'"]+)['"]""", gradle).group(1)
+for field in [f'versionCode: {version}', f'CurrentVersionCode: {version}', f'versionName: {name}', f'CurrentVersion: {name}', f'commit: v{name}']:
+    require(any(line.strip().removeprefix('- ') == field for line in recipe.splitlines()), f'Candidate recipe mismatch: {field}')
 require('Binaries:' in recipe and 'AllowedAPKSigningKeys:' in recipe, 'Upstream signing verification configuration missing')
 require((root / 'ASSETS.md').is_file(), 'Asset attribution missing')
 print('PASS: listing descriptions, current changelog, PNG assets, candidate version and attribution')
-

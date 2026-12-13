@@ -1,0 +1,148 @@
+package com.patram.pdf;
+
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.pdf.PdfRenderer;
+import android.os.ParcelFileDescriptor;
+import androidx.test.platform.app.InstrumentationRegistry;
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
+import com.tom_roush.pdfbox.pdmodel.*;
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
+import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory;
+import java.io.File;
+import java.util.Collections;
+import java.util.Random;
+import org.junit.*;
+import org.junit.rules.TemporaryFolder;
+import static org.junit.Assert.*;
+
+public class RenderTest {
+    @Rule public TemporaryFolder tmp = new TemporaryFolder(
+            InstrumentationRegistry.getInstrumentation().getContext().getCacheDir());
+
+    @Before public void init() {
+        PDFBoxResourceLoader.init(InstrumentationRegistry.getInstrumentation().getTargetContext());
+    }
+
+    private Bitmap render(File file) throws Exception {
+        try (ParcelFileDescriptor fd=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY);
+             PdfRenderer renderer=new PdfRenderer(fd);
+             PdfRenderer.Page page=renderer.openPage(0)) {
+            Bitmap result=Bitmap.createBitmap(page.getWidth(),page.getHeight(),Bitmap.Config.ARGB_8888);
+            result.eraseColor(Color.WHITE);
+            page.render(result,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            return result;
+        }
+    }
+
+    @Test public void watermarkAppearsAtRequestedPositionOnRotatedPage() throws Exception {
+        File input=tmp.newFile("blank.pdf"), output=tmp.newFile("marked.pdf");
+        try(PDDocument pdf=new PDDocument()){
+            PDPage page=new PDPage(new PDRectangle(300,400));
+            page.setRotation(90);
+            pdf.addPage(page);
+            pdf.save(input);
+        }
+        PdfMarks.writeAt(input,Collections.singletonList(0),"TEST",.25f,.75f,20,.5f,output,()->false,n->{});
+        Bitmap result=render(output);
+        try {
+            int count=0;
+            long sx=0,sy=0;
+            for(int y=0;y<result.getHeight();y++) for(int x=0;x<result.getWidth();x++) {
+                if(Color.red(result.getPixel(x,y))<230) { count++; sx+=x; sy+=y; }
+            }
+            assertTrue(count>30);
+            assertEquals(.25,(double)sx/count/result.getWidth(),.05);
+            assertEquals(.75,(double)sy/count/result.getHeight(),.05);
+        } finally { result.recycle(); }
+    }
+
+    @Test public void devanagariMarkRendersOnRotatedPageAndSurvivesReopening() throws Exception {
+        File input = tmp.newFile("original.pdf"), output = tmp.newFile("shaped.pdf");
+        try (PDDocument pdf = new PDDocument()) {
+            PDPage page = new PDPage(new PDRectangle(300,400));
+            page.setRotation(90);
+            pdf.addPage(page);
+            pdf.addPage(new PDPage(new PDRectangle(300,400)));
+            pdf.save(input);
+        }
+        String label = "मराठी • नमस्ते १२३";
+        assertTrue(PdfMarks.supportsText(label));
+        assertFalse(PdfMarks.standard(label));
+        PdfMarks.writeAt(input,java.util.List.of(0,1),label,.5f,.5f,22,.5f,output,()->false,n->{});
+        assertEquals(2,PdfInput.pageCount(output));
+        Bitmap result = render(output);
+        try {
+            int ink = 0;
+            for (int y=0; y<result.getHeight(); y++) for (int x=0; x<result.getWidth(); x++) {
+                int red = Color.red(result.getPixel(x,y));
+                if (red < 230) {
+                    assertTrue(red > 85);
+                    assertTrue(Math.abs(y-result.getHeight()/2) < 45);
+                    ink++;
+                }
+            }
+            assertTrue(ink > 100);
+        } finally { result.recycle(); }
+        PdfMarks.write(input,java.util.List.of(0,1),label,1,PdfMarks.Position.CENTER,.25f,output,()->false,n->{});
+        assertEquals(2,PdfInput.pageCount(output));
+    }
+
+    @Test public void readerSearchKeepsBlankPageOffsetsAndAllowsCancellation() throws Exception {
+        try (PDDocument pdf = new PDDocument()) {
+            for (int i = 0; i < 5; i++) {
+                PDPage page = new PDPage(new PDRectangle(300,400));
+                pdf.addPage(page);
+                if (i == 0 || i == 3) continue;
+                try (var stream = new PDPageContentStream(pdf, page)) {
+                    stream.beginText();
+                    stream.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA, 12);
+                    stream.newLineAtOffset(10,100);
+                    stream.showText(i == 2 ? "Other" : "Reader test");
+                    stream.endText();
+                }
+            }
+            assertEquals(java.util.List.of(1,4), new ReaderSearch("READER test", () -> false).scan(pdf));
+            assertTrue(new ReaderSearch("reader", () -> true).scan(pdf).isEmpty());
+        }
+    }
+
+    @Test public void compressionShrinksLargePhotoAndKeepsRenderedColors() throws Exception {
+        File input=tmp.newFile("photo.pdf"),output=tmp.newFile("compressed.pdf");
+        Bitmap photo=Bitmap.createBitmap(2000,1000,Bitmap.Config.ARGB_8888);
+        Random noise=new Random(123);
+        int[] row=new int[2000];
+        try(PDDocument pdf=new PDDocument()) {
+            for(int y=0;y<1000;y++){
+                for(int x=0;x<row.length;x++){
+                    int v=16+noise.nextInt(32);
+                    row[x]=x<1000 ? Color.rgb(220,v,v) : Color.rgb(v,v,220);
+                }
+                photo.setPixels(row,0,2000,0,y,2000,1);
+            }
+            PDPage page=new PDPage(new PDRectangle(400,200));
+            pdf.addPage(page);
+            try(PDPageContentStream stream=new PDPageContentStream(pdf,page)){
+                stream.drawImage(JPEGFactory.createFromImage(pdf,photo,.99f),0,0,400,200);
+            }
+            pdf.save(input);
+        } finally { photo.recycle(); }
+        assertEquals(0,PdfCompression.write(input,PdfCompression.Preset.STRONG,output,()->false,n->{}));
+        assertTrue(output.length()<input.length());
+        assertEquals(1,PdfInput.pageCount(output));
+        Bitmap before=render(input), after=render(output);
+        try {
+            assertEquals(before.getWidth(),after.getWidth());
+            assertEquals(before.getHeight(),after.getHeight());
+            double error=0;
+            for(int y=0;y<200;y++) for(int x=0;x<400;x++){
+                int a=before.getPixel(x,y), b=after.getPixel(x,y);
+                error+=Math.abs(Color.red(a)-Color.red(b))+Math.abs(Color.green(a)-Color.green(b))
+                        +Math.abs(Color.blue(a)-Color.blue(b));
+            }
+            assertTrue(error/(400*200*3)<12);
+            assertTrue(Color.red(after.getPixel(100,100))>180);
+            assertTrue(Color.blue(after.getPixel(300,100))>180);
+        } finally { before.recycle(); after.recycle(); }
+    }
+}

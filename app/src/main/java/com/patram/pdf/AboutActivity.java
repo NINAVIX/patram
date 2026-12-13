@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 
 public final class AboutActivity extends Activity {
     private boolean dark;
+    private PatramStyle style;
     private int ink, muted, accent, canvas, surface;
     private LinearLayout content;
 
@@ -28,11 +29,12 @@ public final class AboutActivity extends Activity {
         dark = getIntent().getBooleanExtra("dark", false);
         setTheme(dark ? R.style.PatramDarkTheme : R.style.PatramTheme);
         super.onCreate(state);
-        ink = dark ? 0xfff3faf6 : 0xff102a24;
-        muted = dark ? 0xffabbfb6 : 0xff52665f;
-        accent = dark ? 0xff97e5c1 : 0xff12634f;
-        canvas = dark ? Color.BLACK : 0xfff3f6f3;
-        surface = dark ? 0xff101915 : Color.WHITE;
+        style = new PatramStyle(dark);
+        ink = style.ink;
+        muted = style.muted;
+        accent = style.accent;
+        canvas = style.canvas;
+        surface = style.surface;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(canvas);
@@ -49,11 +51,8 @@ public final class AboutActivity extends Activity {
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         toolbar.setPadding(dp(16), dp(8), dp(20), dp(8));
-        MaterialButton back = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        back.setText("‹");
-        back.setTextSize(26);
-        back.setPadding(0, 0, 0, 0);
-        back.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT));
+        MaterialButton back = new MaterialButton(this);
+        NavigationIcon.apply(back, R.drawable.nav_back, style);
         back.setContentDescription("Back");
         back.setOnClickListener(view -> finish());
         toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
@@ -64,7 +63,7 @@ public final class AboutActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(12), dp(20), dp(32));
+        content.setPadding(dp(PatramStyle.GUTTER), dp(12), dp(PatramStyle.GUTTER), dp(32));
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
@@ -196,6 +195,33 @@ public final class AboutActivity extends Activity {
             }
             addLink(social, "Join the community", R.string.community_url);
         }
+        section("Storage & privacy");
+        LinearLayout storage = card();
+        TextView usage = text("Checking storage…", 14, muted, false);
+        storage.addView(usage);
+        action(storage, "Privacy notice", () -> showNotice("Privacy notice", "privacy.txt"));
+        refreshStorage(usage, false);
+        action(storage, "Clear temporary files", () -> new MaterialAlertDialogBuilder(this)
+                .setTitle("Clear temporary files?")
+                .setMessage("Remove unused copies from earlier sessions. Originals, current work, drafts and pending exports stay on your device.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clear", (dialog, which) -> refreshStorage(usage, true)).show());
+        var resume = new com.google.android.material.materialswitch.MaterialSwitch(this);
+        resume.setText("Remember reading position");
+        resume.setTextColor(ink);
+        resume.setChecked(ReaderSession.remember(this));
+        storage.addView(resume);
+        storage.addView(text("Only the last active reader session is saved. Turning this off clears its saved position.", 13, muted, false));
+        resume.setOnCheckedChangeListener((button, enabled) -> {
+            ReaderSession.remember(this, enabled);
+            refreshStorage(usage, false);
+        });
+        action(storage, "Clear reading history", () -> {
+            ReaderSession.forget(this);
+            refreshStorage(usage, false);
+            android.widget.Toast.makeText(this, "Saved reading position cleared", android.widget.Toast.LENGTH_SHORT).show();
+        });
+
         section("App");
         LinearLayout app = card();
         addLink(app, "Source code on GitHub", R.string.project_url);
@@ -216,14 +242,18 @@ public final class AboutActivity extends Activity {
     }
 
     private void showLicense(String title, String asset) {
-        try (var input = getAssets().open("notices/" + asset)) {
+        showNotice(title, "notices/" + asset);
+    }
+
+    private void showNotice(String title, String asset) {
+        try (var input = getAssets().open(asset)) {
             java.util.Scanner scanner = new java.util.Scanner(input, StandardCharsets.UTF_8.name()).useDelimiter("\\A");
             String license = scanner.hasNext() ? scanner.next() : "";
             if (asset.endsWith(".html")) license = android.text.Html.fromHtml(license, 0).toString();
             new MaterialAlertDialogBuilder(this).setTitle(title).setMessage(license)
                     .setPositiveButton("Close", null).show();
         } catch (IOException exception) {
-            new MaterialAlertDialogBuilder(this).setMessage("Could not open the license.")
+            new MaterialAlertDialogBuilder(this).setMessage("Could not open this notice.")
                     .setPositiveButton("Close", null).show();
         }
     }
@@ -235,19 +265,10 @@ public final class AboutActivity extends Activity {
     }
 
     private void reportProblem() {
-        String version;
-        try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
-        catch (android.content.pm.PackageManager.NameNotFoundException exception) { version = "Unknown"; }
-        // Only basic app/device information is prefilled; documents and logs stay local.
-        Uri report = Uri.parse(getString(R.string.issues_url)).buildUpon()
-                .appendQueryParameter("app_version", version)
-                .appendQueryParameter("android_version", android.os.Build.VERSION.RELEASE)
-                .appendQueryParameter("device", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
-                .build();
         new MaterialAlertDialogBuilder(this).setTitle("Report a problem")
-                .setMessage("Opens GitHub in your browser. A GitHub account is needed to submit a report. App version, Android version and device model are prefilled for you to review. Do not attach confidential documents or passwords.")
+                .setMessage("Opens GitHub in your browser. You choose what to include. Reports may be public. Do not attach confidential files or passwords.")
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Open GitHub", (dialog, which) -> openLink(report.toString())).show();
+                .setPositiveButton("Open GitHub", (dialog, which) -> openLink(getString(R.string.issues_url))).show();
     }
 
     private void donate() {
@@ -277,10 +298,38 @@ public final class AboutActivity extends Activity {
             }
     }
 
+    private final java.util.concurrent.ExecutorService storageWorker =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    @Override protected void onDestroy() {
+        storageWorker.shutdown();
+        super.onDestroy();
+    }
+
+    private void refreshStorage(TextView label, boolean remove) {
+        storageWorker.execute(() -> {
+            TemporaryFiles result = PrivateStorage.inspect(getApplicationContext(), false, remove);
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                label.setText(android.text.format.Formatter.formatFileSize(this, result.total)
+                        + " in private working files · "
+                        + android.text.format.Formatter.formatFileSize(this, result.available) + " removable");
+                if (remove) android.widget.Toast.makeText(this,
+                        "Freed " + android.text.format.Formatter.formatFileSize(this, result.freed)
+                        + (result.failures > 0 ? " · Some files could not be removed" : ""),
+                        android.widget.Toast.LENGTH_LONG).show();
+            });
+        });
+    }
+
     private void action(LinearLayout parent, String label, Runnable clicked) {
         MaterialButton button = new MaterialButton(this);
         button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT));
         button.setText(label);
+        button.setLetterSpacing(0);
+        button.setPadding(dp(8), dp(8), dp(8), dp(8));
+        button.setStateListAnimator(null);
+        button.setElevation(0);
         button.setTextColor(accent);
         button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         button.setMinHeight(dp(52));
@@ -289,8 +338,9 @@ public final class AboutActivity extends Activity {
     }
 
     private void section(String label) {
-        TextView title = text(label, 14, accent, true);
-        title.setPadding(dp(4), dp(24), 0, dp(10));
+        TextView title = text(label, PatramStyle.SECTION, ink, true);
+        title.setLetterSpacing(-.025f);
+        title.setPadding(dp(2), dp(20), 0, dp(10));
         if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         content.addView(title);
     }
@@ -301,8 +351,8 @@ public final class AboutActivity extends Activity {
         card.setPadding(dp(18), dp(16), dp(18), dp(16));
         GradientDrawable background = new GradientDrawable();
         background.setColor(surface);
-        background.setCornerRadius(dp(24));
-        background.setStroke(dp(1), dark ? 0xff22372e : 0xffe0eae4);
+        background.setCornerRadius(dp(PatramStyle.CARD));
+        background.setStroke(dp(1), style.outline);
         card.setBackground(background);
         content.addView(card, new LinearLayout.LayoutParams(-1, -2));
         return card;

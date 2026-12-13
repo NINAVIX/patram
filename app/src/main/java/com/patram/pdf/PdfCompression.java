@@ -33,12 +33,12 @@ final class PdfCompression {
     private PdfCompression() {}
 
     // Returns the first page with an image replacement, or -1 when there are no savings.
-    static int write(byte[] bytes, Preset preset, File output, BooleanSupplier canceled,
+    static int write(File sourceFile, Preset preset, File output, BooleanSupplier canceled,
                      IntConsumer progress) throws IOException {
         checkCanceled(canceled);
         int count;
         int firstChanged = -1;
-        try (PDDocument document = PDDocument.load(bytes)) {
+        try (PDDocument document = PdfInput.open(sourceFile)) {
             if (!document.getSignatureDictionaries().isEmpty()) {
                 throw new IOException("Signed PDF");
             }
@@ -60,8 +60,8 @@ final class PdfCompression {
             document.save(output);
         }
         checkCanceled(canceled);
-        if (output.length() >= bytes.length) return -1;
-        try (PDDocument check = PDDocument.load(output)) {
+        if (output.length() >= sourceFile.length()) return -1;
+        try (PDDocument check = PdfInput.open(output)) {
             if (check.getNumberOfPages() != count) throw new IOException("Unexpected page count");
         }
         return firstChanged;

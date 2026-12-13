@@ -36,10 +36,10 @@ final class PdfImages {
 
     private PdfImages() {}
 
-    static Bitmap decode(byte[] bytes, int edge) throws IOException {
+    static Bitmap decode(File sourceFile, int edge) throws IOException {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+        BitmapFactory.decodeFile(sourceFile.getPath(), options);
         if (options.outWidth <= 0 || options.outHeight <= 0
                 || !("image/jpeg".equals(options.outMimeType) || "image/png".equals(options.outMimeType))) {
             throw new IOException("Expected JPG or PNG");
@@ -50,9 +50,9 @@ final class PdfImages {
         }
         options.inJustDecodeBounds = false;
         options.inPreferredConfig = Bitmap.Config.ARGB_8888;
-        Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+        Bitmap bitmap = BitmapFactory.decodeFile(sourceFile.getPath(), options);
         if (bitmap == null) throw new IOException("Could not decode image");
-        int orientation = orientation(bytes);
+        int orientation = orientation(sourceFile);
         float scale = Math.min(1f, (float) edge / Math.max(bitmap.getWidth(), bitmap.getHeight()));
         Matrix transform = new Matrix();
         boolean mirror = orientation == 2 || orientation == 4 || orientation == 5 || orientation == 7;
@@ -68,22 +68,26 @@ final class PdfImages {
         return adjusted;
     }
 
-    private static int orientation(byte[] bytes) {
+    private static int orientation(File sourceFile) {
         try {
-            return new ExifInterface(new ByteArrayInputStream(bytes))
+            return new ExifInterface(sourceFile.getPath())
                     .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
         } catch (IOException ignored) {
             return ExifInterface.ORIENTATION_NORMAL;
         }
     }
 
-    private static PDImageXObject originalImage(PDDocument pdf, byte[] bytes) throws IOException {
-        if (bytes.length >= 2 && (bytes[0] & 255) == 255 && (bytes[1] & 255) == 216) {
-            return JPEGFactory.createFromByteArray(pdf, bytes);
+    private static PDImageXObject originalImage(PDDocument pdf, File sourceFile) throws IOException {
+        try (var stream = new java.io.BufferedInputStream(Files.newInputStream(sourceFile.toPath()))) {
+            stream.mark(2);
+            if (stream.read() == 255 && stream.read() == 216) {
+                stream.reset();
+                return JPEGFactory.createFromStream(pdf, stream);
+            }
         }
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+        BitmapFactory.decodeFile(sourceFile.getPath(), options);
         if (!"image/png".equals(options.outMimeType) || options.outWidth <= 0 || options.outHeight <= 0) {
             throw new IOException("Expected a valid PNG");
         }
@@ -93,7 +97,7 @@ final class PdfImages {
         }
         options.inJustDecodeBounds = false;
         options.inPreferredConfig = Bitmap.Config.ARGB_8888;
-        Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+        Bitmap bitmap = BitmapFactory.decodeFile(sourceFile.getPath(), options);
         if (bitmap == null) throw new IOException("Could not decode PNG");
         try {
             return LosslessFactory.createFromImage(pdf, bitmap);
@@ -115,17 +119,17 @@ final class PdfImages {
         };
     }
 
-    static void toPdf(List<byte[]> images, PDRectangle paper, boolean landscape, float margin,
+    static void toPdf(List<File> images, PDRectangle paper, boolean landscape, float margin,
                       File output, BooleanSupplier canceled, IntConsumer progress) throws IOException {
         float width = landscape ? paper.getHeight() : paper.getWidth();
         float height = landscape ? paper.getWidth() : paper.getHeight();
         try (PDDocument pdf = new PDDocument(com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly()
                 .setTempDir(output.getParentFile()))) {
             int index = 0;
-            for (byte[] bytes : images) {
+            for (File sourceFile : images) {
                 checkCanceled(canceled);
-                PDImageXObject image = originalImage(pdf, bytes);
-                int orientation = orientation(bytes);
+                PDImageXObject image = originalImage(pdf, sourceFile);
+                int orientation = orientation(sourceFile);
                 boolean sideways = orientation >= 5 && orientation <= 8;
                 int imageWidth = sideways ? image.getHeight() : image.getWidth();
                 int imageHeight = sideways ? image.getWidth() : image.getHeight();
@@ -142,45 +146,39 @@ final class PdfImages {
             checkCanceled(canceled);
             pdf.save(output);
         }
-        try (PDDocument pdf = PDDocument.load(output)) {
+        try (PDDocument pdf = PdfInput.open(output)) {
             if (pdf.getNumberOfPages() != images.size()) throw new IOException("Unexpected page count");
         }
     }
 
-    static void toJpg(byte[] bytes, List<Integer> pages, File output, BooleanSupplier canceled,
+    static void toJpg(File input, List<Integer> pages, File output, BooleanSupplier canceled,
                       IntConsumer progress) throws IOException {
-        File input = File.createTempFile("render-", ".pdf", output.getParentFile());
-        try {
-            Files.write(input.toPath(), bytes);
-            try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(input, ParcelFileDescriptor.MODE_READ_ONLY);
-                 PdfRenderer renderer = new PdfRenderer(descriptor);
-                 var stream = Files.newOutputStream(output.toPath());
-                 ZipOutputStream zip = pages.size() > 1 ? new ZipOutputStream(stream) : null) {
-                int index = 0;
-                for (int pageNumber : pages) {
-                    checkCanceled(canceled);
-                    try (PdfRenderer.Page page = renderer.openPage(pageNumber)) {
-                        float scale = (float) Math.min(PRINT_SCALE,
-                                Math.sqrt(12_000_000d / ((double) page.getWidth() * page.getHeight())));
-                        Bitmap bitmap = Bitmap.createBitmap(Math.max(1, Math.round(page.getWidth() * scale)),
-                                Math.max(1, Math.round(page.getHeight() * scale)), Bitmap.Config.ARGB_8888);
-                        try {
-                            bitmap.eraseColor(Color.WHITE);
-                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
-                            if (zip != null) zip.putNextEntry(new ZipEntry("page-" + (pageNumber + 1) + ".jpg"));
-                            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 100, zip == null ? stream : zip)) {
-                                throw new IOException("JPEG encoding failed");
-                            }
-                            if (zip != null) zip.closeEntry();
-                        } finally {
-                            bitmap.recycle();
+        try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(input, ParcelFileDescriptor.MODE_READ_ONLY);
+             PdfRenderer renderer = new PdfRenderer(descriptor);
+             var stream = Files.newOutputStream(output.toPath());
+             ZipOutputStream zip = pages.size() > 1 ? new ZipOutputStream(stream) : null) {
+            int index = 0;
+            for (int pageNumber : pages) {
+                checkCanceled(canceled);
+                try (PdfRenderer.Page page = renderer.openPage(pageNumber)) {
+                    float scale = (float) Math.min(PRINT_SCALE,
+                            Math.sqrt(12_000_000d / ((double) page.getWidth() * page.getHeight())));
+                    Bitmap bitmap = Bitmap.createBitmap(Math.max(1, Math.round(page.getWidth() * scale)),
+                            Math.max(1, Math.round(page.getHeight() * scale)), Bitmap.Config.ARGB_8888);
+                    try {
+                        bitmap.eraseColor(Color.WHITE);
+                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                        if (zip != null) zip.putNextEntry(new ZipEntry("page-" + (pageNumber + 1) + ".jpg"));
+                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 100, zip == null ? stream : zip)) {
+                            throw new IOException("JPEG encoding failed");
                         }
+                        if (zip != null) zip.closeEntry();
+                    } finally {
+                        bitmap.recycle();
                     }
-                    progress.accept(++index);
                 }
+                progress.accept(++index);
             }
-        } finally {
-            input.delete();
         }
     }
 
@@ -188,30 +186,24 @@ final class PdfImages {
         if (canceled.getAsBoolean()) throw new InterruptedIOException("Conversion canceled");
     }
 
-    static void grayscale(byte[] bytes, File output, BooleanSupplier canceled, IntConsumer progress) throws IOException {
-        File input = File.createTempFile("gray-source-", ".pdf", output.getParentFile());
-        try {
-            Files.write(input.toPath(), bytes);
-            try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(input, ParcelFileDescriptor.MODE_READ_ONLY);
-                 PdfRenderer renderer = new PdfRenderer(descriptor);
-                 PDDocument pdf = new PDDocument(com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly()
-                         .setTempDir(output.getParentFile()))) {
-                for (int index = 0; index < renderer.getPageCount(); index++) {
-                    checkCanceled(canceled);
-                    try (PdfRenderer.Page source = renderer.openPage(index)) {
-                        PDPage page = new PDPage(new PDRectangle(source.getWidth(), source.getHeight()));
-                        pdf.addPage(page);
-                        try (PDPageContentStream content = new PDPageContentStream(pdf, page)) {
-                            drawGrayscalePage(pdf, content, source, canceled);
-                        }
-                    }
-                    progress.accept(index + 1);
-                }
+    static void grayscale(File input, File output, BooleanSupplier canceled, IntConsumer progress) throws IOException {
+        try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(input, ParcelFileDescriptor.MODE_READ_ONLY);
+             PdfRenderer renderer = new PdfRenderer(descriptor);
+             PDDocument pdf = new PDDocument(com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly()
+                     .setTempDir(output.getParentFile()))) {
+            for (int index = 0; index < renderer.getPageCount(); index++) {
                 checkCanceled(canceled);
-                pdf.save(output);
+                try (PdfRenderer.Page source = renderer.openPage(index)) {
+                    PDPage page = new PDPage(new PDRectangle(source.getWidth(), source.getHeight()));
+                    pdf.addPage(page);
+                    try (PDPageContentStream content = new PDPageContentStream(pdf, page)) {
+                        drawGrayscalePage(pdf, content, source, canceled);
+                    }
+                }
+                progress.accept(index + 1);
             }
-        } finally {
-            input.delete();
+            checkCanceled(canceled);
+            pdf.save(output);
         }
     }
 

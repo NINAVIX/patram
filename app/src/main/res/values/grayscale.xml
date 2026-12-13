@@ -1,0 +1,7 @@
+<resources>
+    <string name="gray_modes">Keep detail preserves selectable text, vector edges, links and original image resolution on supported PDFs.
+
+Flatten creates a 300 DPI image copy. Text, links and form fields will no longer be interactive. Neither option changes your original.</string>
+    <string name="gray_unsupported">This document contains unsupported graphics or signatures. A 300 DPI image copy loses selectable text, working links, form fields and digital signature validity. The original stays intact.</string>
+    <string name="gray_sizes">Original %1$s · Grayscale %2$s</string>
+</resources>

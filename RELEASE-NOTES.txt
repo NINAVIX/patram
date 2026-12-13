@@ -1,7 +1,11 @@
-Patram 1.3.0 (version code 39)
+Patram 1.4.0 (version code 40)
 
-- Find tools in three groups: Read & edit, Organize, and Convert & compress.
-- See which actions are available as you select one or more PDFs.
-- Enjoy a new green palette, original paper illustration and refreshed AMOLED dark mode.
-- Use updated reader controls and refreshed Quick tools styling.
-- Explore the refreshed About page.
+- Search across tools, see file requirements and jump past long selections.
+- Resume unfinished edits, retry exports and manage temporary storage.
+- Preview page removal, extraction and rotation. Split PDFs at regular intervals.
+- Position text and watermarks with undo, redo and PDF review. Indian scripts use device fonts.
+- Use session bookmarks, inverted page colors and cancelable search in the reader.
+- Verify exported copies and open or share saved results.
+- Read the offline privacy notice in About. Issue links no longer prefill device details.
+
+Verification on Android hardware and independent F-Droid reproduction are pending.

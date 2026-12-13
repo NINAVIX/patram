@@ -13,4 +13,3 @@ Project-authored source code and code-native graphics are distributed under Apac
 The profile image permission does not imply permission for unrelated third-party assets. Dependency notices are in app/src/main/assets/notices/. The donation QR's embedded payment mark may require additional reviewer clarification; this file does not grant third-party trademark rights.
 
 The screenshots show the existing crop and text-placement features on a real Android phone. They are earlier development captures, not newly captured images of every 1.2.4 screen. No private user documents are shown.
-

@@ -1,0 +1,5 @@
+<resources>
+    <string name="mark_languages">Type in your language, including Hindi or Marathi. Check the lettering in Review PDF before saving.</string>
+    <string name="mark_invalid">Enter one line of visible text, up to 120 Unicode characters.</string>
+    <string name="mark_font_missing">A character is missing from the fonts on this device. Try different text.</string>
+</resources>

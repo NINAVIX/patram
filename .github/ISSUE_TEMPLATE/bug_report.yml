@@ -11,7 +11,7 @@ body:
     attributes:
       label: Patram version
       description: Available on the About page.
-      placeholder: 1.2.1
+      placeholder: 1.4.0
     validations:
       required: true
   - type: input
@@ -24,9 +24,9 @@ body:
   - type: input
     id: device
     attributes:
-      label: Device model
+      label: Device model (optional)
     validations:
-      required: true
+      required: false
   - type: input
     id: tool
     attributes:

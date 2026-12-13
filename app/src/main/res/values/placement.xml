@@ -1,0 +1,7 @@
+<resources>
+    <string name="mark_loading">Opening page %1$d…</string>
+    <string name="mark_failed">Preview unavailable. Try another page.</string>
+    <string name="mark_page">Page %1$d of %2$d</string>
+    <string name="mark_size">Text size · %1$d pt</string>
+    <string name="mark_opacity">Opacity · %1$d%%</string>
+</resources>

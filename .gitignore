@@ -20,3 +20,13 @@ google-services.json
 captures/
 .externalNativeBuild/
 .cxx/
+
+# Local signing backups and credentials
+private/
+credentials.json
+*PRIVATE*
+*.key
+*.pem
+*.idsig
+*.jks.bak
+*.keystore.bak

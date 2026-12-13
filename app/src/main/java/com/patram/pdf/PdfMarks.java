@@ -5,6 +5,7 @@ import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font;
+import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
 import com.tom_roush.pdfbox.util.Matrix;
 
@@ -21,7 +22,19 @@ final class PdfMarks {
 
     private PdfMarks() {}
 
+    static float units(String text) {
+        try { return FONT.getStringWidth(text)/1000f; }
+        catch (IOException | IllegalArgumentException invalid) { return 0; }
+    }
+
+    static float ascent() { return FONT.getFontDescriptor().getAscent()/1000f; }
+    static float descent() { return FONT.getFontDescriptor().getDescent()/1000f; }
+
     static boolean supportsText(String text) {
+        return MarkText.valid(text) && (standard(text) || ShapedMark.available(text));
+    }
+
+    static boolean standard(String text) {
         try {
             FONT.getStringWidth(text);
             return true;
@@ -30,54 +43,60 @@ final class PdfMarks {
         }
     }
 
-    static void write(byte[] input, List<Integer> pages, String watermark, int start, Position position,
+    static void write(File input, List<Integer> pages, String watermark, int start, Position position,
                       float opacity, File output, BooleanSupplier canceled, IntConsumer progress) throws IOException {
         write(input, pages, watermark, start, position, opacity, watermark == null ? 12 : 42, output, canceled, progress);
     }
 
-    static void write(byte[] input, List<Integer> pages, String watermark, int start, Position position,
+    static void write(File input, List<Integer> pages, String watermark, int start, Position position,
                       float opacity, float size, File output, BooleanSupplier canceled, IntConsumer progress) throws IOException {
+        if (watermark != null && !supportsText(watermark)) throw new IOException("Unsupported watermark");
         int count;
-        try (PDDocument pdf = PDDocument.load(input)) {
+        try (PDDocument pdf = PdfInput.open(input)) {
             if (!pdf.getSignatureDictionaries().isEmpty()) throw new IOException("Digitally signed PDF");
             count = pdf.getNumberOfPages();
             PDExtendedGraphicsState graphics = new PDExtendedGraphicsState();
-            graphics.setNonStrokingAlphaConstant(opacity);
+            Overlay overlay = Overlay.create(pdf, watermark, opacity);
+            graphics.setNonStrokingAlphaConstant(overlay == null ? opacity : 1f);
             int index = 0;
             for (int pageNumber : pages) {
                 if (canceled.getAsBoolean()) throw new InterruptedIOException("Canceled");
                 String text = watermark == null ? Long.toString((long) start + index) : watermark;
-                stamp(pdf, pdf.getPage(pageNumber), text, position, size, graphics);
+                stamp(pdf, pdf.getPage(pageNumber), text, position, size, graphics, null, overlay);
                 progress.accept(++index);
             }
             if (canceled.getAsBoolean()) throw new InterruptedIOException("Canceled");
             pdf.save(output);
         }
-        try (PDDocument pdf = PDDocument.load(output)) {
+        try (PDDocument pdf = PdfInput.open(output)) {
             if (pdf.getNumberOfPages() != count) throw new IOException("Unexpected page count");
         }
     }
 
-    private static void stamp(PDDocument pdf, PDPage page, String text, Position position,
-                              float preferredSize, PDExtendedGraphicsState graphics) throws IOException {
-        stamp(pdf, page, text, position, preferredSize, graphics, null);
+    private record Overlay(ShapedMark line, PDFormXObject form) {
+        static Overlay create(PDDocument pdf, String label, float opacity) throws IOException {
+            if (label == null || standard(label)) return null;
+            ShapedMark line = new ShapedMark(label);
+            return new Overlay(line, line.embed(pdf, opacity));
+        }
     }
 
-    static void writeAt(byte[] input, List<Integer> pages, String text, float centerX, float centerY,
+    static void writeAt(File input, List<Integer> pages, String text, float centerX, float centerY,
                         float size, float opacity, File output, BooleanSupplier canceled,
                         IntConsumer progress) throws IOException {
         if (!Float.isFinite(centerX) || !Float.isFinite(centerY) || centerX < 0 || centerX > 1
                 || centerY < 0 || centerY > 1 || !Float.isFinite(size) || size < 6 || size > 120
                 || !Float.isFinite(opacity) || opacity <= 0 || opacity > 1 || !supportsText(text))
             throw new IOException("Invalid text placement");
-        try (PDDocument pdf = PDDocument.load(input)) {
+        try (PDDocument pdf = PdfInput.open(input)) {
             if (!pdf.getSignatureDictionaries().isEmpty()) throw new IOException("Digitally signed PDF");
             PDExtendedGraphicsState graphics = new PDExtendedGraphicsState();
-            graphics.setNonStrokingAlphaConstant(opacity);
+            Overlay overlay = Overlay.create(pdf, text, opacity);
+            graphics.setNonStrokingAlphaConstant(overlay == null ? opacity : 1f);
             int finished = 0;
             for (int index : pages) {
                 if (canceled.getAsBoolean()) throw new InterruptedIOException("Canceled");
-                stamp(pdf, pdf.getPage(index), text, Position.CENTER, size, graphics, new float[]{centerX,centerY});
+                stamp(pdf, pdf.getPage(index), text, Position.CENTER, size, graphics, new float[]{centerX,centerY}, overlay);
                 progress.accept(++finished);
             }
             if (canceled.getAsBoolean()) throw new InterruptedIOException("Canceled");
@@ -86,7 +105,7 @@ final class PdfMarks {
     }
 
     private static void stamp(PDDocument pdf, PDPage page, String text, Position position,
-                              float preferredSize, PDExtendedGraphicsState graphics, float[] center) throws IOException {
+                              float preferredSize, PDExtendedGraphicsState graphics, float[] center, Overlay overlay) throws IOException {
         PDRectangle crop = page.getCropBox();
         int rotation = Math.floorMod(page.getRotation(), 360);
         float left = crop.getLowerLeftX(), bottom = crop.getLowerLeftY();
@@ -102,7 +121,7 @@ final class PdfMarks {
             default: coordinates = new Matrix(1, 0, 0, 1, left, bottom); break;
         }
         float margin = Math.min(24, Math.min(width, height) / 8);
-        float units = FONT.getStringWidth(text) / 1000f;
+        float units = overlay == null ? FONT.getStringWidth(text) / 1000f : overlay.line().units();
         float size = Math.min(preferredSize, Math.min((width - 2 * margin) / Math.max(units, 1), height / 3));
         float textWidth = units * size;
         float x;
@@ -117,13 +136,21 @@ final class PdfMarks {
             case CENTER: y = (height - size) / 2; break;
             default: y = margin; break;
         }
+        float above = overlay == null ? ascent() : overlay.line().ascent();
+        float below = overlay == null ? descent() : overlay.line().descent();
+        if (overlay != null) {
+            y = switch (position) {
+                case TOP_LEFT, TOP_CENTER, TOP_RIGHT -> height - margin - above * size;
+                case CENTER -> (height - (above + below) * size) / 2;
+                default -> margin - below * size;
+            };
+        }
         if (center != null) {
-            x = Math.max(0, Math.min(width-textWidth, center[0]*width-textWidth/2));
-            // Use the same font bounds for preview and export, including descenders.
-            float ascent = FONT.getFontDescriptor().getAscent()/1000f*size;
-            float descent = FONT.getFontDescriptor().getDescent()/1000f*size;
-            y = Math.max(-descent, Math.min(height-ascent,
-                    (1-center[1])*height-(ascent+descent)/2));
+            MarkLayout layout = MarkLayout.fit(width,height,units,above,below,
+                    center[0],center[1],preferredSize);
+            x=layout.x();
+            y=layout.baseline();
+            size=layout.size();
         }
         try (PDPageContentStream content = new PDPageContentStream(pdf, page,
                 PDPageContentStream.AppendMode.APPEND, true, true)) {
@@ -131,11 +158,17 @@ final class PdfMarks {
             content.transform(coordinates);
             content.setGraphicsStateParameters(graphics);
             content.setNonStrokingColor(0.15f, 0.15f, 0.15f);
-            content.beginText();
-            content.setFont(FONT, size);
-            content.newLineAtOffset(x, y);
-            content.showText(text);
-            content.endText();
+            if (overlay == null) {
+                content.beginText();
+                content.setFont(FONT, size);
+                content.newLineAtOffset(x, y);
+                content.showText(text);
+                content.endText();
+            } else {
+                float scale = overlay.line().scale(size);
+                content.transform(new Matrix(scale, 0, 0, scale, x, y + below * size));
+                content.drawForm(overlay.form());
+            }
             content.restoreGraphicsState();
         }
     }

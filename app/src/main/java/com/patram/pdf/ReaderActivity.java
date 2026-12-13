@@ -26,7 +26,6 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
-import com.tom_roush.pdfbox.text.PDFTextStripper;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -46,7 +45,18 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
     private File document;
     private int page, pageCount;
     private volatile int generation;
+    // Published snapshots are never mutated after being handed to the renderer.
+    private volatile List<Integer> wanted = List.of();
     private String name = "document.pdf";
+    private final ExecutorService searchWorker = Executors.newSingleThreadExecutor();
+    private volatile int searchId;
+    private List<Integer> results = List.of();
+    private int match;
+    private LinearLayout searchBar;
+    private MaterialButton earlier, later, closeSearch;
+    private TextView resultCount;
+    private boolean inverted;
+    private final java.util.SortedSet<Integer> bookmarks = new java.util.TreeSet<>();
     private String lastQuery = "";
     private boolean dark, fullscreen, ready, searching;
     private LinearLayout root, toolbar, navigation;
@@ -55,7 +65,11 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
     private SeekBar seek;
     private PageView image;
     private Bundle pendingViewport;
-    private final android.util.LruCache<Integer, Bitmap> pages = new android.util.LruCache<>(32 * 1024 * 1024) {
+    // Keep at least two zoomed page previews within the cache budget on smaller heaps.
+    private final int cacheBytes = (int) Math.max(16L << 20,
+            Math.min(32L << 20, Runtime.getRuntime().maxMemory() / 8));
+    private final int previewPixels = Math.min(4_000_000, cacheBytes / 8);
+    private final android.util.LruCache<Integer, Bitmap> pages = new android.util.LruCache<>(cacheBytes) {
         @Override protected int sizeOf(Integer key, Bitmap value) { return value.getAllocationByteCount(); }
     };
     private final java.util.Set<Integer> pendingPages = new java.util.HashSet<>();
@@ -73,6 +87,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
                 if (fullscreen) setFullscreen(false);
+                else if (searching || !results.isEmpty()) clearSearch();
                 else finish();
             }
         });
@@ -80,6 +95,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         if (state != null) {
             page = state.getInt("page");
             fullscreen = state.getBoolean("fullscreen");
+            inverted = state.getBoolean("invert");
             name = state.getString("name", name);
             pendingViewport = new Bundle(state);
         }
@@ -91,6 +107,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         File restored = saved == null ? null : new File(saved);
         if (ReaderSession.readableFile(this, restored)) {
             document = restored;
+            PrivateStorage.track(this, document);
             openRenderer();
             return;
         }
@@ -115,7 +132,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         toolbar = new LinearLayout(this);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         toolbar.setPadding(dp(8), dp(5), dp(8), dp(5));
-        toolbar.addView(button("‹", "Back", this::finish), new LinearLayout.LayoutParams(dp(48), dp(52)));
+        toolbar.addView(button("Back", this::finish), new LinearLayout.LayoutParams(dp(PatramStyle.TOUCH), dp(PatramStyle.TOUCH)));
         title = new TextView(this);
         title.setTextSize(16);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -123,8 +140,8 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         title.setSingleLine();
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         toolbar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        menu = button("⋮", "Reader menu", this::showMenu);
-        toolbar.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(52)));
+        menu = button("Reader menu", this::showMenu);
+        toolbar.addView(menu, new LinearLayout.LayoutParams(dp(PatramStyle.TOUCH), dp(PatramStyle.TOUCH)));
         root.addView(toolbar);
         image = new PageView();
         android.widget.FrameLayout readingArea = new android.widget.FrameLayout(this);
@@ -140,8 +157,8 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         navigation = new LinearLayout(this);
         navigation.setPadding(dp(8), dp(6), dp(8), dp(6));
         navigation.setGravity(Gravity.CENTER_VERTICAL);
-        previous = button("‹", "Previous page", () -> go(page - 1));
-        navigation.addView(previous, new LinearLayout.LayoutParams(dp(48), dp(52)));
+        previous = button("Previous page", () -> go(page - 1));
+        navigation.addView(previous, new LinearLayout.LayoutParams(dp(PatramStyle.TOUCH), dp(PatramStyle.TOUCH)));
         indicator = new TextView(this);
         indicator.setTextSize(13);
         indicator.setPadding(dp(4), 0, dp(4), 0);
@@ -159,8 +176,22 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) { go(bar.getProgress()); }
         });
-        next = button("›", "Next page", () -> go(page + 1));
-        navigation.addView(next, new LinearLayout.LayoutParams(dp(48), dp(52)));
+        next = button("Next page", () -> go(page + 1));
+        navigation.addView(next, new LinearLayout.LayoutParams(dp(PatramStyle.TOUCH), dp(PatramStyle.TOUCH)));
+        searchBar = new LinearLayout(this);
+        searchBar.setGravity(Gravity.CENTER_VERTICAL);
+        searchBar.setPadding(dp(8), dp(4), dp(8), dp(4));
+        earlier = button("Previous matching page", () -> showMatch(match - 1));
+        later = button("Next matching page", () -> showMatch(match + 1));
+        closeSearch = button("Close search", this::clearSearch);
+        resultCount = new TextView(this);
+        resultCount.setGravity(Gravity.CENTER);
+        resultCount.setOnClickListener(v -> listMatches());
+        resultCount.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        searchBar.addView(resultCount, new LinearLayout.LayoutParams(0, dp(48), 1));
+        for (var item : new MaterialButton[]{earlier, later, closeSearch})
+            searchBar.addView(item, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        root.addView(searchBar);
         root.addView(navigation);
         setContentView(root);
         colors();
@@ -180,10 +211,9 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         }
     }
 
-    private MaterialButton button(String text, String description, Runnable action) {
+    private MaterialButton button(String description, Runnable action) {
         MaterialButton button = new MaterialButton(this);
-        button.setText(text);
-        button.setTextSize(22);
+
         button.setPadding(0, 0, 0, 0);
         button.setInsetTop(0);
         button.setInsetBottom(0);
@@ -196,22 +226,28 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
 
     private void colors() {
         setTheme(dark ? R.style.PatramDarkTheme : R.style.PatramTheme);
-        int ink = dark ? 0xffedfaf3 : 0xff102a24;
-        root.setBackgroundColor(dark ? Color.BLACK : 0xfff3f6f3);
+        PatramStyle style = new PatramStyle(dark);
+        int ink = style.ink;
+        root.setBackgroundColor(style.canvas);
         title.setTextColor(ink);
         indicator.setTextColor(ink);
         indicator.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        var tint = android.content.res.ColorStateList.valueOf(dark ? 0xff97e5c1 : 0xff12634f);
+        var tint = android.content.res.ColorStateList.valueOf(style.accent);
         seek.setProgressTintList(tint);
         seek.setThumbTintList(tint);
-        status.setTextColor(dark ? 0xff97e5c1 : 0xff12634f);
-        for (MaterialButton button : new MaterialButton[]{previous, next, menu, (MaterialButton) toolbar.getChildAt(0)}) {
-            button.setTextColor(tint);
-            button.setCornerRadius(dp(24));
-            button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                    dark ? 0xff132c24 : 0xffdeefe6));
-        }
-        image.setBackgroundColor(dark ? Color.BLACK : 0xffdae4df);
+        status.setTextColor(style.accent);
+        status.setBackgroundColor(style.surface);
+        NavigationIcon.apply(previous, R.drawable.nav_previous, style);
+        NavigationIcon.apply(next, R.drawable.nav_next, style);
+        NavigationIcon.apply(menu, R.drawable.nav_menu, style);
+        NavigationIcon.apply((MaterialButton) toolbar.getChildAt(0), R.drawable.nav_back, style);
+        NavigationIcon.apply(earlier, R.drawable.nav_previous, style);
+        NavigationIcon.apply(later, R.drawable.nav_next, style);
+        NavigationIcon.apply(closeSearch, R.drawable.nav_close, style);
+        searchBar.setBackgroundColor(style.surface);
+        resultCount.setTextColor(style.accent);
+        image.setBackgroundColor(dark || inverted ? Color.BLACK : 0xffdae4df);
+        image.invalidate();
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 :
                     android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
@@ -236,8 +272,12 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
     }
 
     private void importDocument(Uri uri, String suppliedName) {
+        clearSearch();
+        lastQuery = "";
+        bookmarks.clear();
         ready = false;
         page = 0;
+        pendingViewport = null;
         generation++;
         clearPages();
         controls();
@@ -247,13 +287,18 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
             File copied = null;
             try {
                 File directory = new File(getFilesDir(), "reader");
-                Bundle active = ReaderSession.load(this);
-                String activePath = active == null ? null : active.getString("file");
-                File[] oldFiles = directory.listFiles();
-                if (oldFiles != null) for (File old : oldFiles) {
-                    if (!old.equals(document) && !old.getAbsolutePath().equals(activePath)
-                            && old.lastModified() < System.currentTimeMillis() - 2L * 24 * 60 * 60 * 1000) old.delete();
+                // Only reuse an exact FileProvider URI for a completed editor snapshot.
+                // All other incoming documents still go through the bounded import below.
+                File selected = null;
+                String leaf = uri.getLastPathSegment();
+                if (leaf != null && leaf.matches("selected-[0-9]+[.]pdf")) {
+                    File candidate = new File(directory, leaf);
+                    if (candidate.isFile() && candidate.length() <= MAX_BYTES &&
+                            uri.equals(androidx.core.content.FileProvider.getUriForFile(
+                                    this, getPackageName() + ".files", candidate))) selected = candidate;
                 }
+                if (selected != null) PrivateStorage.track(this, selected);
+                PrivateStorage.inspect(this, true, true);
                 String scheme = uri.getScheme();
                 if (!"content".equals(scheme) && !"file".equals(scheme)) throw new IOException();
                 if ("file".equals(scheme)) {
@@ -268,6 +313,15 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                     }
                 }
                 if (displayName == null || displayName.isBlank()) displayName = "document.pdf";
+                if (selected != null) {
+                    closeRenderer();
+                    document = selected;
+                    PrivateStorage.track(this, document);
+                    String label = displayName;
+                    runOnUiThread(() -> { if (!closed) { name = label; title.setText(name); } });
+                    openRendererOnWorker();
+                    return;
+                }
                 copied = File.createTempFile("read-", ".pdf", directory);
                 try (InputStream input = getContentResolver().openInputStream(uri);
                      OutputStream output = new java.io.FileOutputStream(copied)) {
@@ -278,18 +332,19 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                     while ((count = input.read(buffer)) != -1) {
                         if (closed) throw new IOException();
                         total += count;
-                        if (total > MAX_BYTES) throw new PdfInput.SizeLimitExceeded();
+                        if (total > MAX_BYTES) throw new InputFiles.SizeLimitExceeded();
                         output.write(buffer, 0, count);
                     }
                 }
                 closeRenderer();
                 document = copied;
+                PrivateStorage.track(this, document);
                 String resolvedName = displayName;
                 runOnUiThread(() -> { if (!closed) { name = resolvedName; title.setText(name); } });
                 openRendererOnWorker();
             } catch (IOException | RuntimeException failure) {
                 if (copied != null) copied.delete();
-                fail(failure instanceof PdfInput.SizeLimitExceeded ? "This reader supports PDFs up to 100 MB."
+                fail(failure instanceof InputFiles.SizeLimitExceeded ? "This reader supports PDFs up to 100 MB."
                         : "Could not open this PDF. It may be damaged, password-protected, or unavailable.");
             }
         });
@@ -304,13 +359,13 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
             renderer = new PdfRenderer(descriptor);
             descriptor = null; // PdfRenderer owns the descriptor after successful construction.
             int count = renderer.getPageCount();
-            double[] ratios = new double[count];
-            for (int i = 0; i < count && !closed; i++) {
-                try (PdfRenderer.Page source = renderer.openPage(i)) {
-                    ratios[i] = (double) source.getHeight() / source.getWidth();
+            if (count == 0 || closed) throw new IOException();
+            int start = pendingViewport == null ? page : pendingViewport.getInt("anchor_page",page);
+            double[] ratios = ReaderLayout.initial(count, start, index -> {
+                try (PdfRenderer.Page source = renderer.openPage(index)) {
+                    return (double) source.getHeight() / source.getWidth();
                 }
-            }
-            if (count == 0) throw new IOException();
+            });
             runOnUiThread(() -> {
                 if (closed) return;
                 pageCount = count;
@@ -320,6 +375,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                 controls();
                 Bundle viewport = pendingViewport;
                 pendingViewport = null;
+                if (viewport != null) bookmarks.addAll(ReaderLayout.bookmarks(viewport.getString("bookmarks", ""), count));
                 int savedPage = page;
                 image.post(() -> {
                     if (closed) return;
@@ -345,6 +401,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
 
     private void clearPages() {
         generation++;
+        wanted = List.of();
         pendingPages.clear();
         failedPages.clear();
         pages.evictAll();
@@ -355,16 +412,33 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         if (!ready || closed || image.getWidth() == 0) return;
         int request = generation;
         int width = Math.max(1, Math.min(3072, Math.round(image.paperWidth() * image.zoom)));
-        for (int index : image.visiblePages()) {
+        List<Integer> visible = image.visiblePages();
+        if (visible.isEmpty()) return;
+        List<Integer> targets = new ArrayList<>(visible);
+        int nextPage = visible.get(visible.size()-1) + 1;
+        if (nextPage < pageCount) targets.add(nextPage);
+        wanted = targets;
+        for (int index : targets) {
+            if (index == nextPage && (!pendingPages.isEmpty() || pages.size() >= cacheBytes / 2)) break;
             if (pages.get(index) != null || pendingPages.contains(index) || failedPages.contains(index)) continue;
             pendingPages.add(index);
             worker.execute(() -> {
+                if (!wanted.contains(index)) {
+                    runOnUiThread(() -> {
+                        if (closed || request != generation) return;
+                        pendingPages.remove(index);
+                        if (wanted.contains(index)) renderPage();
+                    });
+                    return;
+                }
+                double ratio = 0;
                 Bitmap rendered = null;
                 try {
                     if (closed || renderer == null || request != generation) return;
                     try (PdfRenderer.Page source = renderer.openPage(index)) {
+                        ratio = (double) source.getHeight()/source.getWidth();
                         double scale = Math.min((double) width / source.getWidth(), 4096.0 / source.getHeight());
-                        scale = Math.min(scale, Math.sqrt(4_000_000.0 / source.getWidth() / source.getHeight()));
+                        scale = Math.min(scale, Math.sqrt((double) previewPixels / source.getWidth() / source.getHeight()));
                         int w = Math.max(1, (int) Math.floor(source.getWidth() * scale));
                         int h = Math.max(1, (int) Math.floor(source.getHeight() * scale));
                         rendered = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -375,17 +449,31 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                     if (rendered != null) rendered.recycle();
                     rendered = null;
                 }
+                double measured = ratio;
                 Bitmap result = rendered;
                 runOnUiThread(() -> {
                     if (closed || request != generation) { if (result != null) result.recycle(); return; }
                     pendingPages.remove(index);
+                    if (!wanted.contains(index)) {
+                        if (result != null) result.recycle();
+                        return;
+                    }
+                    boolean visibleNow = image.visiblePages().contains(index);
+                    if (!visibleNow && (result == null || pages.size()+result.getAllocationByteCount()>cacheBytes)) {
+                        if (result != null) result.recycle();
+                        return;
+                    }
                     if (result == null) {
                         failedPages.add(index);
                         status.setText("Could not render page " + (index + 1) + ".");
                         status.setVisibility(View.VISIBLE);
                     } else {
                         pages.put(index, result);
-                        status.setVisibility(View.GONE);
+                        if (visibleNow) status.setVisibility(View.GONE);
+                        boolean changed = image.measured(index, measured);
+                        if (changed) image.viewportChanged();
+                        else if (visibleNow && pendingPages.isEmpty() && !image.scaling
+                                && pages.size() < cacheBytes / 2) renderPage();
                     }
                     image.invalidate();
                 });
@@ -394,13 +482,34 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
     }
     private void showMenu() {
         PopupMenu popup = new PopupMenu(this, menu);
-        String[] labels = {"Open PDF", "Find text", "Go to page", "Fit page", "Full screen",
-                dark ? "Light theme" : "AMOLED dark theme", "Share PDF", "Save a copy", "Print", "Document info"};
+        String[] labels = {"Open PDF", "Find text", "Go to page", "Fit width", "Full screen",
+                dark ? "Light theme" : "AMOLED dark theme", "Share PDF", "Save a copy", "Print", "Document info",
+                bookmarks.contains(page) ? "Remove page bookmark" : "Bookmark this page",
+                "Session bookmarks (" + bookmarks.size() + ")",
+                inverted ? "Restore page colors" : "Invert page colors"};
         for (int i = 0; i < labels.length; i++) popup.getMenu().add(0, i, i, labels[i]).setEnabled(
                 i == 0 || i == 4 || i == 5 || ready);
         popup.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 0: pickDocument(); break;
+                case 10:
+                    if (!bookmarks.remove(page)) bookmarks.add(page);
+                    persistSession();
+                    toast(bookmarks.contains(page) ? "Page bookmarked for this session" : "Bookmark removed");
+                    break;
+                case 11:
+                    if (bookmarks.isEmpty()) { toast("Bookmark a page to return to it during this session."); break; }
+                    var entries = new ArrayList<>(bookmarks);
+                    new MaterialAlertDialogBuilder(this).setTitle("Session bookmarks")
+                            .setItems(entries.stream().map(i -> "Page " + (i + 1)).toArray(String[]::new),
+                                    (d, i) -> go(entries.get(i)))
+                            .setNegativeButton("Close", null).show();
+                    break;
+                case 12:
+                    inverted = !inverted;
+                    colors();
+                    persistSession();
+                    break;
                 case 1: find(); break;
                 case 2: jump(); break;
                 case 3: image.reset(); renderPage(); break;
@@ -444,7 +553,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
     }
 
     private void find() {
-        if (searching) { toast("Search is still running."); return; }
+        if (searching) clearSearch();
         EditText input = new EditText(this);
         input.setSingleLine();
         input.setHint("Search selectable text");
@@ -452,44 +561,76 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         new MaterialAlertDialogBuilder(this).setTitle("Find in document").setView(input)
                 .setNegativeButton("Cancel", null).setPositiveButton("Find", (dialog, which) -> {
                     String query = input.getText().toString().trim();
-                    if (query.isEmpty()) return;
+                    if (SearchText.normalize(query).isEmpty()) return;
+                    clearSearch();
                     lastQuery = query;
                     searching = true;
-                    File searchedFile = document;
-                    status.setVisibility(View.VISIBLE);
-                    status.setText("Searching…");
-                    worker.execute(() -> {
-                        List<Integer> matches = new ArrayList<>();
-                        String error = null;
-                        try (PDDocument pdf = PDDocument.load(searchedFile,
+                    int id = searchId;
+                    File file = document;
+                    updateSearchBar();
+                    searchWorker.execute(() -> {
+                        try (PDDocument pdf = PDDocument.load(file,
                                 com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly().setTempDir(getCacheDir()))) {
-                            if (!pdf.getCurrentAccessPermission().canExtractContent()) throw new IOException();
-                            PDFTextStripper stripper = new PDFTextStripper();
-                            for (int i = 0; i < pdf.getNumberOfPages() && !closed; i++) {
-                                stripper.setStartPage(i + 1);
-                                stripper.setEndPage(i + 1);
-                                if (stripper.getText(pdf).toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))) matches.add(i);
-                                if (matches.size() == 200) break;
-                            }
-                        } catch (IOException | RuntimeException failure) { error = "Could not search this PDF."; }
-                        String message = error;
-                        runOnUiThread(() -> {
-                            searching = false;
-                            if (closed || !ready || !searchedFile.equals(document)) return;
-                            status.setVisibility(View.GONE);
-                            if (message != null) { toast(message); return; }
-                            if (matches.isEmpty()) { toast("No matching selectable text. Scans need a text layer."); return; }
-                            String[] pages = matches.stream().map(i -> "Page " + (i + 1)).toArray(String[]::new);
-                            new MaterialAlertDialogBuilder(this).setTitle("Matching pages" + (matches.size() == 200 ? " · first 200" : ""))
-                                    .setItems(pages, (result, index) -> go(matches.get(index)))
-                                    .setNegativeButton("Close", null).show();
-                        });
+                            var hits = new ReaderSearch(query, () -> closed || id != searchId).scan(pdf);
+                            runOnUiThread(() -> {
+                                if (closed || id != searchId || !ready) return;
+                                searching = false;
+                                if (hits.isEmpty()) {
+                                    clearSearch();
+                                    toast("No matching selectable text. Scans need a text layer.");
+                                    return;
+                                }
+                                results = hits;
+                                int start = 0;
+                                while (start < hits.size() && hits.get(start) < page) start++;
+                                showMatch(start);
+                            });
+                        } catch (IOException | RuntimeException failure) {
+                            runOnUiThread(() -> {
+                                if (closed || id != searchId) return;
+                                clearSearch();
+                                toast("Could not search this PDF.");
+                            });
+                        }
                     });
                 }).show();
     }
 
+    private void clearSearch() {
+        searchId++;
+        results = List.of();
+        searching = false;
+        updateSearchBar();
+    }
+
+    private void showMatch(int index) {
+        if (results.isEmpty()) return;
+        match = Math.floorMod(index, results.size());
+        updateSearchBar();
+        go(results.get(match));
+    }
+
+    private void listMatches() {
+        if (results.isEmpty()) return;
+        new MaterialAlertDialogBuilder(this).setTitle(results.size() == ReaderSearch.LIMIT
+                ? "First 200 matching pages" : "Matching pages")
+                .setItems(results.stream().map(i -> "Page " + (i + 1)).toArray(String[]::new),
+                        (d, i) -> showMatch(i))
+                .setNegativeButton("Close", null).show();
+    }
+
+    private void updateSearchBar() {
+        searchBar.setVisibility(!fullscreen && (searching || !results.isEmpty()) ? View.VISIBLE : View.GONE);
+        resultCount.setEnabled(!results.isEmpty());
+        resultCount.setText(searching ? getString(R.string.reader_searching) : results.isEmpty() ? ""
+                : getString(R.string.reader_result, match + 1, results.size(), results.get(match) + 1));
+        earlier.setEnabled(results.size() > 1);
+        later.setEnabled(results.size() > 1);
+    }
+
     private void setFullscreen(boolean value) {
         fullscreen = value;
+        updateSearchBar();
         toolbar.setVisibility(value ? View.GONE : View.VISIBLE);
         navigation.setVisibility(value ? View.GONE : View.VISIBLE);
         if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -536,19 +677,19 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         if (request == OPEN) importDocument(data.getData(), null);
         if (request == SAVE && ready) {
             Uri destination = data.getData();
-            File source = document;
+            if (!"content".equals(destination.getScheme())) { toast("Choose another save location."); return; }
+            Workspace.Item item = new Workspace.Item(name, document, document.length(), pageCount);
             worker.execute(() -> {
-                try (var input = new java.io.FileInputStream(source);
-                     var output = getContentResolver().openOutputStream(destination, "wt")) {
-                    if (output == null) throw new IOException();
-                    byte[] buffer = new byte[32768];
-                    int count;
-                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                try {
+                    var verification = DocumentAccess.save(getContentResolver(), item, destination);
+                    runOnUiThread(() -> toast(switch (verification) {
+                        case VERIFIED -> "PDF copy saved.";
+                        case UNREADABLE -> "Copy written. This location did not allow verification.";
+                        case MISMATCH -> "Copy differs from the original. Try a different location.";
+                    }));
                 } catch (IOException | RuntimeException failure) {
                     runOnUiThread(() -> toast("Save failed. The destination may contain a partial copy. Try saving again."));
-                    return;
                 }
-                runOnUiThread(() -> toast("PDF copy saved."));
             });
         }
     }
@@ -616,6 +757,8 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         state.putInt("page", page);
         state.putBoolean("dark", dark);
         state.putBoolean("fullscreen", fullscreen);
+        state.putBoolean("invert", inverted);
+        state.putString("bookmarks", android.text.TextUtils.join(",", bookmarks));
         image.capture(state);
     }
 
@@ -648,6 +791,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
 
     @Override protected void onDestroy() {
         closed = true;
+        searchWorker.shutdownNow();
         generation++;
         clearPages();
         worker.execute(this::closeRenderer);
@@ -658,6 +802,8 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     private final class PageView extends View {
+        private final android.graphics.ColorMatrixColorFilter negative = new android.graphics.ColorMatrixColorFilter(
+                new float[]{-1,0,0,0,255, 0,-1,0,0,255, 0,0,-1,0,255, 0,0,0,1,0});
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final android.widget.OverScroller scroller = new android.widget.OverScroller(ReaderActivity.this);
         private final ScaleGestureDetector scale;
@@ -676,7 +822,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                     return true;
                 }
                 @Override public boolean onScale(ScaleGestureDetector detector) {
-                    changeZoom(Math.max(1, Math.min(5, zoom * detector.getScaleFactor())), detector.getFocusY());
+                    changeZoom(Math.max(1, Math.min(5, zoom * detector.getScaleFactor())), detector.getFocusX(), detector.getFocusY());
                     return true;
                 }
                 @Override public void onScaleEnd(ScaleGestureDetector detector) {
@@ -696,7 +842,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                     return true;
                 }
                 @Override public boolean onDoubleTap(MotionEvent event) {
-                    changeZoom(zoom > 1 ? 1 : 2.5f, event.getY());
+                    changeZoom(zoom > 1 ? 1 : 2.5f, event.getX(), event.getY());
                     clearPages();
                     viewportChanged();
                     return true;
@@ -714,6 +860,17 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         void setPages(double[] values) {
             ratios = values;
             calculatePages();
+        }
+
+        boolean measured(int index, double ratio) {
+            if (ratios[index] == ratio) return false;
+            int anchor = pageAt(position);
+            double previous = position;
+            position = ReaderLayout.correct(tops, ratios, index, ratio, anchor, position, paperWidth());
+            totalHeight = tops[tops.length-1] + paperWidth()*ratios[ratios.length-1] + dp(12);
+            clamp();
+            if (position != previous) scroller.forceFinished(true);
+            return true;
         }
 
         void capture(Bundle state) {
@@ -762,7 +919,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         }
 
         void reset() {
-            changeZoom(1, 0);
+            changeZoom(1, getWidth()/2f, 0);
             panX = 0;
             if (page < tops.length) position = tops[page] - dp(12);
             clamp();
@@ -770,7 +927,8 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
             viewportChanged();
         }
 
-        private void changeZoom(float value, float focusY) {
+        private void changeZoom(float value, float focusX, float focusY) {
+            panX = ReaderLayout.zoomPan(panX, getWidth()/2f, focusX, zoom, value);
             double focus = position + focusY / zoom;
             zoom = value;
             position = focus - focusY / zoom;
@@ -827,6 +985,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
 
         @Override protected void onDraw(Canvas canvas) {
             if (tops.length == 0) return;
+            paint.setColorFilter(inverted ? negative : null);
             int first = pageAt(position);
             double bottom = position + getHeight() / zoom;
             float width = paperWidth() * zoom;

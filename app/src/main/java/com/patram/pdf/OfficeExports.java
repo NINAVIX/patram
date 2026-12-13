@@ -23,9 +23,9 @@ final class OfficeExports {
 
     private OfficeExports() {}
 
-    static void convert(byte[] input, boolean workbook, File output, BooleanSupplier canceled,
+    static void convert(File input, boolean workbook, File output, BooleanSupplier canceled,
                         IntConsumer progress) throws IOException {
-        try (PDDocument pdf = PDDocument.load(input);
+        try (PDDocument pdf = PdfInput.open(input);
              ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(output.toPath()))) {
             int count = pdf.getNumberOfPages();
             String main = workbook ? "xl/workbook.xml" : "word/document.xml";

@@ -15,10 +15,10 @@ import java.util.function.IntConsumer;
 final class PdfEdits {
     private PdfEdits() {}
 
-    static void crop(byte[] bytes, List<Integer> pages, float margin, File output,
+    static void crop(File sourceFile, List<Integer> pages, float margin, File output,
                      BooleanSupplier canceled, IntConsumer progress) throws IOException {
         if (!Float.isFinite(margin) || margin <= 0) throw new IOException("Use a positive crop margin.");
-        try (PDDocument pdf = PDDocument.load(bytes)) {
+        try (PDDocument pdf = PdfInput.open(sourceFile)) {
             requireUnsigned(pdf);
             int finished = 0;
             for (int index : pages) {
@@ -38,14 +38,14 @@ final class PdfEdits {
 
     record Field(String name, String value, boolean checkbox) {}
 
-    static void cropSelection(byte[] bytes, List<Integer> pages, float[] selection, File output,
+    static void cropSelection(File sourceFile, List<Integer> pages, float[] selection, File output,
                               BooleanSupplier canceled, IntConsumer progress) throws IOException {
         if (selection.length != 4 || !Float.isFinite(selection[0]) || !Float.isFinite(selection[1])
                 || !Float.isFinite(selection[2]) || !Float.isFinite(selection[3])
                 || selection[0] < 0 || selection[1] < 0 || selection[2] > 1 || selection[3] > 1
                 || selection[2] - selection[0] < .01f || selection[3] - selection[1] < .01f)
             throw new IOException("Invalid crop selection");
-        try (PDDocument pdf = PDDocument.load(bytes)) {
+        try (PDDocument pdf = PdfInput.open(sourceFile)) {
             requireUnsigned(pdf);
             int finished = 0;
             for (int index : pages) {
@@ -76,8 +76,8 @@ final class PdfEdits {
         }
     }
 
-    static List<Field> fields(byte[] bytes) throws IOException {
-        try (PDDocument pdf = PDDocument.load(bytes)) {
+    static List<Field> fields(File sourceFile) throws IOException {
+        try (PDDocument pdf = PdfInput.open(sourceFile)) {
             requireUnsigned(pdf);
             var form = pdf.getDocumentCatalog().getAcroForm();
             List<Field> fields = new ArrayList<>();
@@ -94,8 +94,8 @@ final class PdfEdits {
         }
     }
 
-    static void fill(byte[] bytes, Field info, String value, File output) throws IOException {
-        try (PDDocument pdf = PDDocument.load(bytes)) {
+    static void fill(File sourceFile, Field info, String value, File output) throws IOException {
+        try (PDDocument pdf = PdfInput.open(sourceFile)) {
             requireUnsigned(pdf);
             var form = pdf.getDocumentCatalog().getAcroForm();
             if (form == null || form.hasXFA()) throw new IOException("Unsupported form");

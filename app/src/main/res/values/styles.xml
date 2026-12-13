@@ -5,6 +5,12 @@
         <item name="colorSurface">#f3f6f3</item>
         <item name="colorSurfaceContainerHigh">#eaf2ed</item>
         <item name="colorOnSurface">#102a24</item>
+        <item name="colorOnSurfaceVariant">#52665f</item>
+        <item name="colorOutline">#52665f</item>
+        <item name="colorSecondaryContainer">#deefe6</item>
+        <item name="colorOnSecondaryContainer">#102a24</item>
+        <item name="colorSurfaceContainer">#ffffff</item>
+        <item name="shapeAppearanceLargeComponent">@style/PatramPanel</item>
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">#f3f6f3</item>
@@ -16,8 +22,14 @@
         <item name="colorPrimary">#97e5c1</item>
         <item name="colorOnPrimary">#10352b</item>
         <item name="colorSurface">#000000</item>
-        <item name="colorSurfaceContainerHigh">#000000</item>
+        <item name="colorSurfaceContainerHigh">#101916</item>
         <item name="colorOnSurface">#f3faf6</item>
+        <item name="colorOnSurfaceVariant">#abbfb6</item>
+        <item name="colorOutline">#abbfb6</item>
+        <item name="colorSecondaryContainer">#132c24</item>
+        <item name="colorOnSecondaryContainer">#f3faf6</item>
+        <item name="colorSurfaceContainer">#101916</item>
+        <item name="shapeAppearanceLargeComponent">@style/PatramPanel</item>
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:statusBarColor">#000000</item>
@@ -29,5 +41,9 @@
     </style>
     <style name="PatramTheme" parent="PatramBaseTheme"/>
     <style name="PatramDarkTheme" parent="PatramDarkBaseTheme"/>
+    <style name="PatramPanel" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">22dp</item>
+    </style>
 </resources>
 

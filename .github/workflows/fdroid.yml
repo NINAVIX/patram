@@ -30,4 +30,3 @@ jobs:
         run: |
           fdroid readmeta
           fdroid lint com.patram.pdf
-

@@ -1,0 +1,1 @@
+Search tools and recover drafts, unsaved exports and reading position. Preview rotation and page selection, split at regular intervals and place Unicode text or watermarks. The reader adds session bookmarks, page inversion and cancelable search. Verify saved copies and manage private storage from About.

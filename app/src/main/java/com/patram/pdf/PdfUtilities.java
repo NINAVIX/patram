@@ -20,16 +20,16 @@ import com.tom_roush.pdfbox.pdmodel.PDResources;
 final class PdfUtilities {
     private PdfUtilities() {}
 
-    static void archive(byte[] bytes, File output) throws IOException {
+    static void archive(File sourceFile, File output) throws IOException {
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(output.toPath()))) {
             zip.putNextEntry(new ZipEntry("document.pdf"));
-            zip.write(bytes);
+            java.nio.file.Files.copy(sourceFile.toPath(), zip);
             zip.closeEntry();
         }
     }
 
-    static int find(byte[] bytes, String query, int from) throws IOException {
-        try (PDDocument pdf = PDDocument.load(bytes)) {
+    static int find(File sourceFile, String query, int from) throws IOException {
+        try (PDDocument pdf = PdfInput.open(sourceFile)) {
             PDFTextStripper text = new PDFTextStripper();
             for (int offset = 0; offset < pdf.getNumberOfPages(); offset++) {
                 int page = (from + offset) % pdf.getNumberOfPages();
@@ -41,9 +41,9 @@ final class PdfUtilities {
         }
     }
 
-    static void sign(byte[] bytes, int index, android.graphics.Bitmap signature,
+    static void sign(File sourceFile, int index, android.graphics.Bitmap signature,
                      float left, float top, float width, float height, File output) throws IOException {
-        try (PDDocument pdf = PDDocument.load(bytes)) {
+        try (PDDocument pdf = PdfInput.open(sourceFile)) {
             if (!pdf.getSignatureDictionaries().isEmpty()) throw new IOException("Digitally signed PDF");
             var page = pdf.getPage(index);
             var crop = page.getCropBox();
@@ -72,8 +72,8 @@ final class PdfUtilities {
         };
     }
 
-    static void extractImages(byte[] bytes, File output, java.util.function.BooleanSupplier canceled) throws IOException {
-        try (PDDocument pdf = PDDocument.load(bytes);
+    static void extractImages(File sourceFile, File output, java.util.function.BooleanSupplier canceled) throws IOException {
+        try (PDDocument pdf = PdfInput.open(sourceFile);
              ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(output.toPath()))) {
             var seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Object, Boolean>());
             int count = 0;
@@ -104,8 +104,8 @@ final class PdfUtilities {
         return count;
     }
 
-    static void write(byte[] bytes, String tool, String first, String second, File output) throws IOException {
-        try (PDDocument pdf = PDDocument.load(bytes, tool.equals("Remove password") ? first : "")) {
+    static void write(File sourceFile, String tool, String first, String second, File output) throws IOException {
+        try (PDDocument pdf = PdfInput.open(sourceFile, tool.equals("Remove password") ? first : "")) {
             if (pdf.getNumberOfPages() < 1) throw new IOException("No readable pages");
             if (tool.equals("Export text")) {
                 Files.write(output.toPath(), new PDFTextStripper().getText(pdf).getBytes(StandardCharsets.UTF_8));
@@ -152,7 +152,7 @@ final class PdfUtilities {
             }
             pdf.save(output);
         }
-        try (PDDocument check = PDDocument.load(output, tool.equals("Protect PDF") ? first : "")) {
+        try (PDDocument check = PdfInput.open(output, tool.equals("Protect PDF") ? first : "")) {
             if (check.getNumberOfPages() < 1) throw new IOException("Output has no readable pages");
         }
     }

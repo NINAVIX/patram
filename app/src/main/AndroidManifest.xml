@@ -1,7 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <application android:label="@string/app_name" android:icon="@drawable/patram_icon"
-        android:allowBackup="false" android:theme="@style/PatramTheme">
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:usesCleartextTraffic="false" android:theme="@style/PatramTheme">
         <activity android:name=".AboutActivity" android:exported="false"/>
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files" android:exported="false"
@@ -25,5 +28,4 @@
         </activity>
     </application>
 </manifest>
-
 

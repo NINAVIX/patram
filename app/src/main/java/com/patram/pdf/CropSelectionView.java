@@ -16,6 +16,10 @@ final class CropSelectionView extends View {
     void setPage(Bitmap bitmap) { if(page != null) page.recycle(); page=bitmap; invalidate(); }
     void release() { if(page != null) page.recycle(); page=null; }
     float[] bounds() { return new float[]{selection.left,selection.top,selection.right,selection.bottom}; }
+    void restore(float[] bounds) {
+        selection.set(bounds[0], bounds[1], bounds[2], bounds[3]);
+        invalidate();
+    }
     void reset() { selection.set(0,0,1,1); invalidate(); }
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);

@@ -17,6 +17,19 @@ final class PdfPages {
     private PdfPages() {}
 
     static List<List<Integer>> ranges(String value, int count) {
+        String preset = value.trim().toLowerCase(java.util.Locale.ROOT);
+        if (count < 1) throw new IllegalArgumentException();
+        if (preset.equals("all")) value = "1-" + count;
+        if (preset.equals("odd") || preset.equals("even") || preset.equals("reverse")) {
+            List<Integer> pages = new ArrayList<>();
+            if (preset.equals("reverse")) {
+                for (int i = count - 1; i >= 0; i--) pages.add(i);
+            } else {
+                for (int i = preset.equals("even") ? 1 : 0; i < count; i += 2) pages.add(i);
+            }
+            if (pages.isEmpty()) throw new IllegalArgumentException();
+            return List.of(pages);
+        }
         List<List<Integer>> groups = new ArrayList<>();
         for (String group : value.split(",", -1)) {
             String[] ends = group.trim().split("-", -1);
@@ -25,15 +38,15 @@ final class PdfPages {
             int last = ends.length == 1 ? first : Integer.parseInt(ends[1].trim());
             if (first < 1 || last < first || last > count) throw new IllegalArgumentException();
             List<Integer> pages = new ArrayList<>();
-            for (int page = first; page <= last; page++) pages.add(page - 1);
+            for (int index = first - 1; index < last; index++) pages.add(index);
             groups.add(pages);
         }
         return groups;
     }
 
-    static void write(byte[] bytes, List<Integer> order, Set<Integer> rotations, int degrees, File output)
+    static void write(File sourceFile, List<Integer> order, Set<Integer> rotations, int degrees, File output)
             throws IOException {
-        try (PDDocument pdf = PDDocument.load(bytes)) {
+        try (PDDocument pdf = PdfInput.open(sourceFile)) {
             int count = pdf.getNumberOfPages();
             Set<Integer> kept = new HashSet<>(order);
             if (order.isEmpty() || kept.size() != order.size()) throw new IOException("Invalid page order");
@@ -60,12 +73,12 @@ final class PdfPages {
             }
             pdf.save(output);
         }
-        try (PDDocument check = PDDocument.load(output)) {
+        try (PDDocument check = PdfInput.open(output)) {
             if (check.getNumberOfPages() != order.size()) throw new IOException("Unexpected page count");
         }
     }
 
-    static void split(byte[] bytes, List<List<Integer>> groups, File output, BooleanSupplier canceled)
+    static void split(File sourceFile, List<List<Integer>> groups, File output, BooleanSupplier canceled)
             throws IOException {
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(output.toPath()))) {
             int part = 0;
@@ -73,7 +86,7 @@ final class PdfPages {
                 if (canceled.getAsBoolean()) throw new IOException("Canceled");
                 File pdf = File.createTempFile("part-", ".pdf", output.getParentFile());
                 try {
-                    write(bytes, group, java.util.Collections.emptySet(), 0, pdf);
+                    write(sourceFile, group, java.util.Collections.emptySet(), 0, pdf);
                     zip.putNextEntry(new ZipEntry("part-" + (++part) + ".pdf"));
                     Files.copy(pdf.toPath(), zip);
                     zip.closeEntry();

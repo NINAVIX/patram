@@ -40,7 +40,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             set +e
-            bash ./gradlew --no-daemon --console=plain --max-workers=2 :app:verifyReleaseDependencyPolicy :app:assembleDebug :app:lintVitalRelease 2>&1 | tee "$RUNNER_TEMP/patram-build.log"
+            bash ./gradlew --no-daemon --console=plain --max-workers=2 :app:verifyReleaseDependencyPolicy :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:assembleDebug :app:processReleaseMainManifest :app:lintVitalRelease 2>&1 | tee "$RUNNER_TEMP/patram-build.log"
             result=${PIPESTATUS[0]}
             set -e
             if [ "$result" -eq 0 ]; then
@@ -54,9 +54,13 @@ jobs:
             sleep "$delay"
           done
 
+      - name: Check release privacy settings
+        run: python3 scripts/check-privacy.py app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v7.0.2
         with:
           name: Patram-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+

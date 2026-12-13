@@ -13,9 +13,9 @@ import java.util.zip.ZipOutputStream;
 
 final class PdfBatch {
     interface Operation {
-        boolean write(byte[] input, File output) throws IOException;
+        boolean write(File input, File output) throws IOException;
     }
-    record Input(String name, byte[] bytes) {}
+    record Input(String name, File sourceFile) {}
     record Entry(int index, String name, File output, String issue) {}
 
     static List<Entry> process(List<Input> inputs, List<Integer> indices, Operation operation,
@@ -28,7 +28,7 @@ final class PdfBatch {
                 File output = File.createTempFile("batch-", ".pdf", directory);
                 boolean keep = false;
                 try {
-                    keep = operation.write(input.bytes(), output);
+                    keep = operation.write(input.sourceFile(), output);
                     results.add(new Entry(index, input.name(), keep ? output : null,
                             keep ? null : "Already optimized or no size savings"));
                 } catch (IOException | RuntimeException failure) {
