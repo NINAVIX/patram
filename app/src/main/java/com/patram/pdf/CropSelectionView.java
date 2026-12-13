@@ -8,6 +8,7 @@ import android.view.View;
 /** Selection coordinates use the displayed, rotated page, normalized to 0..1. */
 final class CropSelectionView extends View {
     private Bitmap page;
+    private final RectF r = new RectF();
     private final RectF paper = new RectF(), selection = new RectF(.08f,.08f,.92f,.92f);
     private final Paint paint = new Paint(3);
     private int handle = -1;
@@ -29,7 +30,7 @@ final class CropSelectionView extends View {
         float w=page.getWidth()*scale,h=page.getHeight()*scale;
         paper.set((getWidth()-w)/2,(getHeight()-h)/2,(getWidth()+w)/2,(getHeight()+h)/2);
         canvas.drawBitmap(page,null,paper,paint);
-        RectF r=new RectF(paper.left+selection.left*w,paper.top+selection.top*h,paper.left+selection.right*w,paper.top+selection.bottom*h);
+        r.set(paper.left+selection.left*w,paper.top+selection.top*h,paper.left+selection.right*w,paper.top+selection.bottom*h);
         paint.setColor(0x99000000); paint.setStyle(Paint.Style.FILL);
         canvas.drawRect(paper.left,paper.top,paper.right,r.top,paint);
         canvas.drawRect(paper.left,r.bottom,paper.right,paper.bottom,paint);
@@ -37,7 +38,10 @@ final class CropSelectionView extends View {
         canvas.drawRect(r.right,r.top,paper.right,r.bottom,paint);
         paint.setColor(0xff4de0bd); paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(3);
         canvas.drawRect(r,paint);paint.setStyle(Paint.Style.FILL);
-        for(float x:new float[]{r.left,r.right})for(float y:new float[]{r.top,r.bottom})canvas.drawCircle(x,y,9,paint);
+        canvas.drawCircle(r.left,r.top,9,paint);
+        canvas.drawCircle(r.left,r.bottom,9,paint);
+        canvas.drawCircle(r.right,r.top,9,paint);
+        canvas.drawCircle(r.right,r.bottom,9,paint);
     }
     @Override public boolean onTouchEvent(MotionEvent e) {
         if(page==null || paper.width()<=0)return false;

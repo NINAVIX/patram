@@ -5,7 +5,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.pdf.PdfRenderer;
-import android.media.ExifInterface;
+import androidx.exifinterface.media.ExifInterface;
 import android.os.ParcelFileDescriptor;
 
 import com.tom_roush.pdfbox.pdmodel.PDDocument;

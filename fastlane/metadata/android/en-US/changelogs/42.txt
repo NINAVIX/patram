@@ -1,0 +1,1 @@
+Select and copy text from the current PDF page. Lower reader memory use, improve large-text layouts and remove unused certificate enrollment code.

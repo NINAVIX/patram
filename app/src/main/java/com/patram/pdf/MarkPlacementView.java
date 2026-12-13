@@ -6,6 +6,8 @@ import android.view.MotionEvent;
 import android.view.View;
 
 /** The original bitmap stays unchanged during gestures. Review renders the final PDF. */
+// Created programmatically with document-specific layout data, never inflated from XML.
+@android.annotation.SuppressLint("ViewConstructor")
 final class MarkPlacementView extends View {
     private final RectF page = new RectF();
     private final Paint paper = new Paint(Paint.FILTER_BITMAP_FLAG);

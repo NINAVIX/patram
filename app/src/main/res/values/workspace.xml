@@ -1,7 +1,7 @@
 <resources>
     <string name="workspace_incomplete">Some workspace files were missing or incomplete. Please select them again.</string>
     <string name="workspace_restored">Workspace restored.</string>
-    <string name="workspace_batch_restored">Workspace restored. Open Quick tools for last batch results.</string>
+    <string name="workspace_batch_restored">Workspace restored. Last batch results are available below.</string>
     <string name="workspace_cleared">Workspace cleared.</string>
     <string name="workspace_default_name" translatable="false">merged.pdf</string>
     <string name="unsaved_exports_count">Unsaved exports (%1$d)</string>

@@ -140,7 +140,7 @@ public final class AboutActivity extends Activity {
             supportText.setPadding(0, dp(8), 0, dp(8));
             support.addView(supportText);
             MaterialButton donate = new MaterialButton(this);
-            donate.setText("Donate with UPI  ↗");
+            donate.setText(R.string.donate_upi);
             donate.setAllCaps(false);
             donate.setTextSize(16);
             donate.setTextColor(Color.WHITE);
@@ -181,7 +181,7 @@ public final class AboutActivity extends Activity {
             if (!getString(R.string.youtube_url).trim().isEmpty()) {
                 MaterialButton youtube = new MaterialButton(this);
                 youtube.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT));
-                youtube.setText("YouTube · @ninavi ↗");
+                youtube.setText(R.string.youtube_ninavi);
                 youtube.setAllCaps(false);
                 youtube.setTextColor(accent);
                 youtube.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
@@ -207,7 +207,7 @@ public final class AboutActivity extends Activity {
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Clear", (dialog, which) -> refreshStorage(usage, true)).show());
         var resume = new com.google.android.material.materialswitch.MaterialSwitch(this);
-        resume.setText("Remember reading position");
+        resume.setText(R.string.resume_reading);
         resume.setTextColor(ink);
         resume.setChecked(ReaderSession.remember(this));
         storage.addView(resume);
@@ -311,9 +311,8 @@ public final class AboutActivity extends Activity {
             TemporaryFiles result = PrivateStorage.inspect(getApplicationContext(), false, remove);
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
-                label.setText(android.text.format.Formatter.formatFileSize(this, result.total)
-                        + " in private working files · "
-                        + android.text.format.Formatter.formatFileSize(this, result.available) + " removable");
+                label.setText(getString(R.string.storage_summary, android.text.format.Formatter.formatFileSize(this, result.total),
+                        android.text.format.Formatter.formatFileSize(this, result.available)));
                 if (remove) android.widget.Toast.makeText(this,
                         "Freed " + android.text.format.Formatter.formatFileSize(this, result.freed)
                         + (result.failures > 0 ? " · Some files could not be removed" : ""),

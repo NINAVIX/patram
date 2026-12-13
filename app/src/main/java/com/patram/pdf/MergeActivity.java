@@ -57,17 +57,15 @@ public final class MergeActivity extends Activity {
     private final List<Source> imageSources = new ArrayList<>();
     private final List<Source> pdfSources = new ArrayList<>();
     private boolean imageMode;
-    private Button mode;
     private TextView heading;
     private TextView description;
     private LinearLayout filenameContainer;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout rows;
     private Button choose;
-    private Button merge;
-    private Button createPdf;
+    private Button createPdf, finishImages;
     private android.widget.ImageButton themeButton;
-    private TextView selectionHint;
+
     private EditText filename;
     private TextView status;
     private ProgressBar progress;
@@ -76,12 +74,15 @@ public final class MergeActivity extends Activity {
     private final ExportQueue exportQueue = new ExportQueue();
     private volatile boolean canceled;
     private boolean cancelable;
-    private final List<Button> pageTools = new ArrayList<>();
+
     private boolean busy;
-    private Button quickTools, findTools, jumpTools;
+    private Button findTools, clearSelection, addFiles, batchHistory;
+    private HomePanel home;
+    private boolean managing;
+    private final List<HomePanel.Recent> recents = new ArrayList<>();
     private static final int PDF_FILES = 20;
     private static final int PDF_BYTES = 50 * 1024 * 1024;
-    private TextView limits;
+
     private List<PdfBatch.Entry> batchResults = new ArrayList<>();
     private Runnable reopenBatchResults;
 
@@ -266,7 +267,7 @@ public final class MergeActivity extends Activity {
                     batchResults.clear(); reopenBatchResults = null;
                     exportQueue.clear(); directTool=null;
                     interruptedEdit=null; exportingEdit=null; captureEditor=null; trackedEditor=null;
-                    imageMode=false;
+                    imageMode=false; managing=false; recents.clear();
                     filename.setText(R.string.workspace_default_name);
                     status.setText(R.string.workspace_cleared);
                     render();
@@ -397,7 +398,7 @@ public final class MergeActivity extends Activity {
         root.addView(scroll, new android.widget.FrameLayout.LayoutParams(-1, -1));
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(PatramStyle.GUTTER), dp(8), dp(PatramStyle.GUTTER), dp(72));
+        content.setPadding(dp(PatramStyle.GUTTER), dp(8), dp(PatramStyle.GUTTER), dp(16));
         scroll.addView(content);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -432,8 +433,7 @@ public final class MergeActivity extends Activity {
         about.setContentDescription("About Patram");
         about.setTooltipText("About Patram");
         LinearLayout.LayoutParams aboutLayout = new LinearLayout.LayoutParams(dp(48), dp(48));
-        aboutLayout.setMarginEnd(dp(12));
-        header.addView(about, aboutLayout);
+        aboutLayout.setMarginStart(dp(10));
         themeButton = new android.widget.ImageButton(this);
         themeButton.setImageResource(dark ? R.drawable.theme_sun : R.drawable.theme_moon);
         themeButton.setImageTintList(android.content.res.ColorStateList.valueOf(GREEN));
@@ -445,88 +445,84 @@ public final class MergeActivity extends Activity {
         themeButton.setTooltipText(themeAction);
         themeButton.setOnClickListener(view -> changeAppearance(!dark));
         header.addView(themeButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        header.addView(about, aboutLayout);
         content.addView(header);
+        findTools = button("Search PDF tools", false, () -> home.catalog(false,true));
+        findTools.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.nav_search,0,0,0);
+        findTools.setTextColor(MUTED);
+        androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(findTools, findTools.getTextColors());
+        findTools.setCompoundDrawablePadding(dp(10));
+        findTools.setPadding(dp(16),0,dp(86),0);
+        findTools.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        GradientDrawable searchFill = background(surface,24);
+        searchFill.setStroke(dp(1),style.outline);
+        findTools.setBackground(searchFill);
+        android.widget.FrameLayout search = new android.widget.FrameLayout(this);
+        search.addView(findTools,new android.widget.FrameLayout.LayoutParams(-1,-2));
+        TextView badge = text(HomeTool.values().length + " tools",11,MUTED);
+        badge.setPadding(dp(9),dp(3),dp(9),dp(3));
+        badge.setBackground(background(control,16));
+        var badgeLayout = new android.widget.FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.CENTER_VERTICAL);
+        badgeLayout.setMarginEnd(dp(12));
+        search.addView(badge,badgeLayout);
+        addSpaced(content,search,48,12);
+
         LinearLayout hero = new LinearLayout(this);
-        hero.setOrientation(LinearLayout.VERTICAL);
-        hero.setPadding(dp(18), dp(16), dp(18), dp(16));
-        GradientDrawable panel = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                dark ? new int[]{0xff12372c, 0xff09211d} : new int[]{0xff104c40, 0xff126757});
-        panel.setCornerRadius(dp(28));
-        hero.setBackground(panel);
-        addSpaced(content, hero, -2, 16);
-        LinearLayout intro = new LinearLayout(this);
-        intro.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setPadding(dp(18),dp(10),dp(4),dp(10));
+        hero.setBackground(background(0xff103f34,28));
+        addSpaced(content,hero,148,13);
         LinearLayout copy = new LinearLayout(this);
         copy.setOrientation(LinearLayout.VERTICAL);
-        intro.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        hero.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
         ImageView art = new ImageView(this);
         art.setImageResource(R.drawable.paper_stack);
-        int artSize = getResources().getConfiguration().screenWidthDp < 360 ? 64 : 92;
-        intro.addView(art, new LinearLayout.LayoutParams(dp(artSize), dp(84)));
-        hero.addView(intro);
-        heading = text("", 26, Color.WHITE);
+        int artSize = getResources().getConfiguration().fontScale > 1.25f ? 0 : getResources().getConfiguration().screenWidthDp < 360 ? 92 : 136;
+        hero.addView(art,new LinearLayout.LayoutParams(dp(artSize),dp(128)));
+        heading = text("",24,Color.WHITE);
+        heading.setSingleLine();
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
         heading.setLetterSpacing(-.035f);
-        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         copy.addView(heading);
-        description = text("", 14, 0xffd0eee2);
-        description.setPadding(0, dp(4), dp(4), 0);
+        description = text("",13,0xffc3ded4);
+        description.setPadding(0,dp(4),0,dp(14));
         copy.addView(description);
-        mode = button("Images to PDF", false, () -> {
-            if (imageMode && !sources.isEmpty()) {
-                chooseImageLayout();
-                return;
-            }
-            if (imageMode) {
-                pickFiles();
-                return;
-            }
-            switchInputMode();
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        copy.addView(actions);
+        choose = button("Select PDF", true, () -> {
+            if (imageMode) { switchInputMode(); return; }
             if (sources.isEmpty()) pickFiles();
-        });
-        choose = button("Choose PDF files", true, () -> {
-            if (imageMode) switchInputMode();
-            pickFiles();
+            else { managing = !managing; render(); }
         });
         choose.setTextColor(0xff153628);
-        choose.setTextSize(16);
-        choose.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        choose.setTextSize(14);
+        choose.setTypeface(Typeface.DEFAULT_BOLD);
+        choose.setPadding(dp(8),dp(4),dp(8),dp(4));
         choose.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x38153628),
-                background(0xffcefa80, 28), null));
-        addSpaced(hero, choose, 54, 12);
-        limits = text("", 12, 0xffd0eee2);
-        limits.setGravity(Gravity.CENTER);
-        limits.setPadding(0, dp(10), 0, 0);
-        hero.addView(limits);
+                android.content.res.ColorStateList.valueOf(0x38153628), background(0xffcdf89d,26),null));
+        actions.addView(choose,new LinearLayout.LayoutParams(0,-2,1));
+        clearSelection=button("×",false,this::clearSelectedFiles);
+        clearSelection.setTextColor(Color.WHITE);
+        clearSelection.setTextSize(22);
+        clearSelection.setBackground(background(0xff326052,24));
+        clearSelection.setContentDescription("Clear selected files");
+        var clearLayout=new LinearLayout.LayoutParams(dp(48),dp(48));
+        clearLayout.setMarginStart(dp(6));
+        actions.addView(clearSelection,clearLayout);
 
+        addFiles=button("Add PDF files",false,this::pickFiles);
+        addSpaced(content,addFiles,48,8);
         rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setPadding(0, dp(8), 0, 0);
-        findTools = button("Search all tools", false, () -> showQuickTools(true));
-        findTools.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.nav_search, 0, 0, 0);
-        findTools.setCompoundDrawableTintList(findTools.getTextColors());
-        findTools.setCompoundDrawablePadding(dp(6));
-        findTools.setPadding(dp(12), dp(6), dp(12), dp(6));
-        findTools.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        jumpTools = button("Jump to tools", false, () -> {
-            View target = imageMode ? mode : rows;
-            if (imageMode) {
-                android.graphics.Rect bounds = new android.graphics.Rect();
-                target.getDrawingRect(bounds);
-                scroll.offsetDescendantRectToMyCoords(target, bounds);
-                scroll.smoothScrollTo(0, bounds.top - dp(16));
-            } else scroll.smoothScrollTo(0, target.getBottom());
-        });
-        LinearLayout shortcuts = new LinearLayout(this);
-        shortcuts.addView(findTools, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams jumpLayout = new LinearLayout.LayoutParams(0, -2, 1);
-        jumpLayout.setMarginStart(dp(8));
-        shortcuts.addView(jumpTools, jumpLayout);
-        addSpaced(content, shortcuts, 48, 10);
         content.addView(rows);
         createPdf = button("Add JPG or PNG images", false, this::pickFiles);
         addSpaced(content, createPdf, 48, 6);
+        finishImages = button("Create PDF", true, () -> home.run(HomeTool.IMAGES));
+        addSpaced(content, finishImages, 48, 6);
         filenameContainer = new LinearLayout(this);
         filenameContainer.setOrientation(LinearLayout.VERTICAL);
         content.addView(filenameContainer);
@@ -549,7 +545,7 @@ public final class MergeActivity extends Activity {
         cancel = button("Cancel processing", false, () -> {
             canceled = true;
             cancel.setEnabled(false);
-            status.setText("Canceling processing…");
+            status.setText(R.string.cancel_work);
         });
         addSpaced(content, cancel, 48, 6);
         retrySave = button("Unsaved exports", true, this::showUnsaved);
@@ -557,42 +553,40 @@ public final class MergeActivity extends Activity {
         clearWorkspace = button("Clear workspace", false, this::confirmClear);
         addSpaced(content, clearWorkspace, 48, 6);
 
-        section(content, "Read & edit");
-        selectionHint = text("", 13, MUTED);
-        selectionHint.setPadding(0, dp(3), 0, dp(4));
-        content.addView(selectionHint);
-        pageTools.clear();
-        merge = button("Merge PDF", false, this::prepareMerge);
-        addToolRow(content, button("Open PDF viewer", false, () -> viewPdf(sources.get(0))),
-                button("Sign PDF", false, () -> signPdf(sources.get(0))));
-        addToolRow(content, button("Crop PDF", false, () -> choosePageEdit("Crop PDF")),
-                button("Add text", false, () -> chooseMarks("Add text")));
-        section(content, "Organize");
-        addToolRow(content, merge, button("Split PDF", false, () -> editPages("Split")));
-        addToolRow(content, button("Rotate PDF", false, () -> editPages("Rotate")),
-                button("Organize PDF", false, () -> editPages("Organize")));
-        section(content, "Convert & compress");
-        addToolRow(content, mode, button("PDF to JPG", false, () -> chooseMarks("PDF to JPG")));
-        addToolRow(content, button("PDF to Word", false, () -> convertOffice(false)),
-                button("PDF to Excel", false, () -> convertOffice(true)));
-        Button compress = button("Compress PDF", false, this::chooseCompression);
-        styleToolCard(compress);
-        pageTools.add(compress);
-        addSpaced(content, compress, 60, 8);
-        quickTools = button("Quick tools", true, () -> showQuickTools(false));
-        quickTools.setTextColor(0xff143727);
-        quickTools.setTextSize(13);
-        quickTools.setPadding(dp(12), 0, dp(12), 0);
-        quickTools.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.quick_tools_icon, 0, 0, 0);
-        quickTools.setCompoundDrawablePadding(dp(5));
-        quickTools.setElevation(dp(5));
-        quickTools.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x30361a2b), background(0xffcefa80, 25), null));
-        android.widget.FrameLayout.LayoutParams quickLayout = new android.widget.FrameLayout.LayoutParams(
-                -2, dp(48), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        quickLayout.bottomMargin = dp(8);
-        root.addView(quickTools, quickLayout);
+        batchHistory=button("Last batch results",false,()->{
+            if (reopenBatchResults!=null) reopenBatchResults.run();
+        });
+        addSpaced(content,batchHistory,48,6);
+        home = new HomePanel(content,style,recents,this::launchTool,this::selectRecent);
         return root;
+    }
+
+    private void selectRecent(HomePanel.Recent file) {
+        if (busy) return;
+        if (imageMode) switchInputMode();
+        for (Source item : sources) {
+            if (item.file().equals(file.staged())) {
+                managing=true;
+                render();
+                return;
+            }
+        }
+        importFiles(List.of(file.uri()));
+    }
+
+    private void clearSelectedFiles() {
+        if (busy || sources.isEmpty()) return;
+        new MaterialAlertDialogBuilder(this).setTitle("Clear selection?")
+                .setMessage("Remove the selected files and their editing draft. Original files and unsaved exports stay intact.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,i)->{
+                    List<Source> removed=new ArrayList<>(sources);
+                    sources.clear();
+                    interruptedEdit=null;
+                    managing=false;
+                    status.setText("");
+                    worker.execute(()->{for (Source item:removed) inputsOnDisk.release(item.file());});
+                    render();
+                }).show();
     }
 
     private void switchInputMode() {
@@ -608,56 +602,11 @@ public final class MergeActivity extends Activity {
             render();
     }
 
-    private void section(LinearLayout parent, String label) {
-        TextView title = text(label, PatramStyle.SECTION, INK);
-        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        title.setLetterSpacing(-.025f);
-        title.setPadding(dp(2), dp(20), 0, dp(2));
-        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
-        parent.addView(title);
-    }
-
     private void addSpaced(LinearLayout parent, View view, int height, int space) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         if (height > 0) view.setMinimumHeight(dp(height));
         params.topMargin = dp(space);
         parent.addView(view, params);
-    }
-
-    private void addToolRow(LinearLayout parent, Button first, Button second) {
-        styleToolCard(first);
-        styleToolCard(second);
-        LinearLayout row = new LinearLayout(this);
-        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -1, 1);
-        left.setMarginEnd(dp(8));
-        row.addView(first, left);
-        row.addView(second, new LinearLayout.LayoutParams(0, -1, 1));
-        addSpaced(parent, row, 62, 8);
-        if (first != merge && first != mode) pageTools.add(first);
-        pageTools.add(second);
-    }
-
-    private void styleToolCard(Button tile) {
-        int accent = style.toolColor(tile.getText().toString());
-        tile.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        tile.setPadding(dp(12), dp(10), dp(8), dp(10));
-        tile.setStateListAnimator(null);
-        tile.setElevation(0);
-        tile.setLetterSpacing(0);
-        tile.setTextSize(14);
-        tile.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        int[][] states = {{-android.R.attr.state_enabled}, {}};
-        tile.setTextColor(new android.content.res.ColorStateList(states,
-                new int[]{style.disabled, dark ? accent : style.ink}));
-        ToolIcons.apply(tile);
-        GradientDrawable enabled = background(style.tileBackground(accent), PatramStyle.CARD);
-        GradientDrawable disabled = background(style.inactive, PatramStyle.CARD);
-        disabled.setStroke(dp(1), style.outline);
-        android.graphics.drawable.StateListDrawable fills = new android.graphics.drawable.StateListDrawable();
-        fills.addState(states[0], disabled);
-        fills.addState(states[1], enabled);
-        tile.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x25251c30), fills, null));
     }
 
     private int dp(float value) {
@@ -706,41 +655,41 @@ public final class MergeActivity extends Activity {
     }
 
     private void render() {
-        limits.setText(imageMode ? "On-device · Up to 10 images, 25 MB total"
-                : "On-device · Up to 20 PDFs, 50 MB total");
-        setEnabled(quickTools, !busy);
-        setEnabled(findTools, !busy);
-        jumpTools.setVisibility(!busy && sources.size() >= 3 ? View.VISIBLE : View.GONE);
-        quickTools.setAlpha(busy ? .5f : 1f);
+        boolean expanded = imageMode || managing && !sources.isEmpty();
+        findTools.setEnabled(!busy);
+        addFiles.setVisibility(managing && !imageMode && !sources.isEmpty() ? View.VISIBLE : View.GONE);
+        addFiles.setEnabled(!busy && sources.size()<PDF_FILES);
+        batchHistory.setVisibility(!busy && reopenBatchResults!=null ? View.VISIBLE : View.GONE);
+        clearSelection.setVisibility(sources.isEmpty()?View.GONE:View.VISIBLE);
+        clearSelection.setEnabled(!busy);
+        home.update(busy,imageMode?0:sources.size(),imageMode);
         progress.setVisibility(busy ? View.VISIBLE : View.GONE);
         cancel.setVisibility(busy && cancelable ? View.VISIBLE : View.GONE);
         retrySave.setText(getString(R.string.unsaved_exports_count, exportQueue.size()));
         retrySave.setVisibility(!busy && !exportQueue.isEmpty() ? View.VISIBLE : View.GONE);
-        clearWorkspace.setVisibility(!busy && (!exportQueue.isEmpty() || !batchResults.isEmpty()
+        clearWorkspace.setVisibility(!busy && (expanded || sources.isEmpty()) && (!exportQueue.isEmpty() || !batchResults.isEmpty()
                 || !sources.isEmpty() || !imageSources.isEmpty() || !pdfSources.isEmpty()) ? View.VISIBLE : View.GONE);
         boolean singlePdf = !imageMode && sources.size() == 1;
         boolean canMerge = !imageMode && sources.size() >= 2;
-        for (Button tool : pageTools) setEnabled(tool, !busy && singlePdf);
-        heading.setText(imageMode ? "Images to PDF" : canMerge ? sources.size() + " PDFs selected"
-                : singlePdf ? "PDF ready" : "PDF workspace");
-        description.setText(imageMode ? "Arrange your photos before export."
-                : canMerge ? "Drag files to set the merge order."
-                : singlePdf ? "Choose a tool below or add another PDF."
-                : "Read, edit and combine files on your device.");
-        selectionHint.setText(imageMode ? "Choose a PDF to switch back to editing."
-                : canMerge ? "Keep one PDF selected to edit it."
-                : singlePdf ? "Add another PDF to merge files." : "Select one PDF to unlock editing.");
-        mode.setText(imageMode && !sources.isEmpty() ? "Create PDF" : "Images to PDF");
-        setEnabled(mode, !busy);
+        heading.setTextSize(singlePdf || canMerge || imageMode ? 19 : 24);
+        heading.setText(imageMode ? "Images to PDF" : canMerge ? sources.size()+" PDFs selected"
+                : singlePdf ? sources.get(0).name() : "Open a PDF");
+        description.setText(imageMode ? "Arrange your photos."
+                : canMerge ? "Ready to merge or batch"
+                : singlePdf ? sources.get(0).pages() + (sources.get(0).pages()==1?" page · ":" pages · ")
+                    +android.text.format.Formatter.formatFileSize(this,sources.get(0).size())
+                : "Read, edit or convert.");
         themeButton.setEnabled(!busy);
         themeButton.setAlpha(busy ? .5f : 1f);
+        finishImages.setVisibility(imageMode && !sources.isEmpty() ? View.VISIBLE : View.GONE);
+        finishImages.setEnabled(!busy);
         createPdf.setVisibility(imageMode ? View.VISIBLE : View.GONE);
         setEnabled(createPdf, !busy && sources.size() < MAX_FILES);
-        filenameContainer.setVisibility(canMerge ? View.VISIBLE : View.GONE);
+        filenameContainer.setVisibility(canMerge && expanded ? View.VISIBLE : View.GONE);
         status.setVisibility(status.length() == 0 ? View.GONE : View.VISIBLE);
-        rows.setVisibility(sources.isEmpty() ? View.GONE : View.VISIBLE);
+        rows.setVisibility(!expanded || sources.isEmpty() ? View.GONE : View.VISIBLE);
         rows.removeAllViews();
-        for (int index = 0; index < sources.size(); index++) {
+        if (expanded) for (int index = 0; index < sources.size(); index++) {
             final int position = index;
             Source source = sources.get(index);
             LinearLayout row = new LinearLayout(this);
@@ -790,14 +739,12 @@ public final class MergeActivity extends Activity {
             addControl(row, "×", "Remove " + source.name(), true, () -> {
                 Source removed = sources.remove(position);
                 worker.execute(() -> inputsOnDisk.release(removed.file()));
-                status.setText(source.name() + " removed.");
+                status.setText(getString(R.string.source_removed, source.name()));
                 render();
             });
         }
-        choose.setText(imageMode || sources.isEmpty() ? "Choose PDF files" : "Add PDF files");
-        setEnabled(choose, !busy && (imageMode || sources.size() < PDF_FILES));
-        choose.setAlpha(choose.isEnabled() ? 1f : .55f);
-        setEnabled(merge, !busy && canMerge);
+        choose.setText(imageMode ? "Back to PDFs" : sources.isEmpty() ? "＋  Select PDF" : managing ? "Done" : "Manage");
+        choose.setEnabled(!busy);
         filename.setEnabled(!busy);
         checkpoint();
     }
@@ -819,7 +766,7 @@ public final class MergeActivity extends Activity {
         Source source = sources.remove(position);
         int destination = position + offset;
         sources.add(destination, source);
-        status.setText(source.name() + " moved to position " + (destination + 1) + ".");
+        status.setText(getString(R.string.source_moved, source.name(), destination + 1));
         render();
         LinearLayout row = (LinearLayout) rows.getChildAt(destination);
         int control = row.getChildCount() - (offset < 0 ? 3 : 2);
@@ -845,161 +792,53 @@ public final class MergeActivity extends Activity {
         startActivityForResult(picker, PICK_PASSWORD_OR_REPAIR);
     }
 
-    private void showQuickTools(boolean searching) {
-        if (busy) return;
-        var dialog = new android.app.Dialog(this);
-        LinearLayout panel = toolFields();
-        panel.setPadding(dp(16), dp(12), dp(16), dp(12));
-        panel.setBackground(background(surface, 22));
-        LinearLayout sheet = new LinearLayout(this);
-        sheet.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text(searching ? "All tools" : "Quick tools", 21, INK);
-        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
-        title.setPadding(0, 0, 0, 0);
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(button("Close", false, dialog::dismiss), new LinearLayout.LayoutParams(dp(76), dp(48)));
-        panel.addView(bar);
-        EditText search = toolInput(panel, "Search all tools", "");
-        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
-        int count = imageMode ? 0 : sources.size();
-        section(sheet, "Start with another file");
-        addQuickRow(sheet, quickAction(dialog, "Repair PDF", true, () -> pickUtilityFile("Repair PDF")),
-                quickAction(dialog, "Remove password", true, () -> pickUtilityFile("Remove password")));
-        addSpaced(sheet, quickAction(dialog, "Convert PDF", true, this::showConversions), 48, 6);
-        section(sheet, "Multiple PDFs");
-        sheet.addView(text("Batch needs at least two PDFs. Compare needs exactly two.", 13, MUTED));
-        addQuickRow(sheet, quickAction(dialog, "Compare PDFs", count == 2, this::comparePdfs),
-                quickAction(dialog, "Batch tools", count >= 2, this::chooseBatch));
-        if (reopenBatchResults != null)
-            addSpaced(sheet, quickAction(dialog, "Last batch results", true, reopenBatchResults), 48, 6);
-        section(sheet, "Single PDF");
-        TextView selected = text(count == 1 ? "Use selected PDF" : "Select one PDF to enable these tools", 13, MUTED);
-        selected.setPadding(0, dp(12), 0, 0);
-        sheet.addView(selected);
-        boolean single = count == 1;
-        addQuickRow(sheet, quickAction(dialog, "Remove pages", single, () -> choosePageEdit("Remove pages")),
-                quickAction(dialog, "Extract pages", single, () -> choosePageEdit("Extract pages")));
-        addQuickRow(sheet, quickAction(dialog, "Crop PDF", single, () -> choosePageEdit("Crop PDF")),
-                quickAction(dialog, "Add text", single, () -> chooseMarks("Add text")));
-        addSpaced(sheet, quickAction(dialog, "Fill PDF form", single, this::chooseForm), 48, 6);
-        addQuickRow(sheet, quickAction(dialog, "Add page numbers", single, () -> chooseMarks("Add page numbers")),
-                quickAction(dialog, "Watermark PDF", single, () -> chooseMarks("Watermark PDF")));
-        addQuickRow(sheet, quickAction(dialog, "Protect PDF", single, () -> utilityDialog("Protect PDF", sources.get(0).file())),
-                quickAction(dialog, "Edit metadata", single, () -> utilityDialog("Edit metadata", sources.get(0).file())));
-        addQuickRow(sheet, quickAction(dialog, "Edit bookmarks", single, () -> utilityDialog("Add bookmark", sources.get(0).file())),
-                quickAction(dialog, "Export text", single, () -> utilityDialog("Export text", sources.get(0).file())));
-        addQuickRow(sheet, quickAction(dialog, "PDF to ZIP", single, () -> utilityDialog("PDF to ZIP", sources.get(0).file())),
-                quickAction(dialog, "Grayscale PDF", single, this::grayscalePdf));
-        addQuickRow(sheet, quickAction(dialog, "Extract images", single, () -> runExport("embedded-images.zip", 1,
-                        (output, report) -> PdfUtilities.extractImages(sources.get(0).file(), output, () -> canceled))),
-                quickAction(dialog, "Print PDF", single, () -> printPdf(sources.get(0))));
-        var tools = new java.util.LinkedHashMap<String,Button>();
-        for (Button item : pageTools) tools.put(item.getText().toString(), item);
-        tools.put("Merge PDF", merge);
-        tools.put(mode.getText().toString(), mode);
-        collectTools(sheet, tools);
-        tools.put("Web page to PDF", quickAction(dialog, "Web page to PDF", true, this::chooseWebPage));
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.addView(sheet);
-        LinearLayout results = new LinearLayout(this);
-        results.setOrientation(LinearLayout.VERTICAL);
-        body.addView(results);
-        scroll.addView(body);
-        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        var resultRows = new java.util.LinkedHashMap<String,LinearLayout>();
-        Runnable filter = () -> {
-            String query = search.getText().toString().trim();
-            boolean showResults = searching || !query.isEmpty();
-            sheet.setVisibility(showResults ? View.GONE : View.VISIBLE);
-            scroll.scrollTo(0, 0);
+    private void openImages() {
+        if (!imageMode) switchInputMode();
+        if (sources.isEmpty()) pickFiles();
+        else chooseImageLayout();
+    }
 
-            if (!showResults) return;
-            results.removeAllViews();
-            int matches = 0;
-            for (var entry : tools.entrySet()) {
-                String label = entry.getKey();
-                if (!ToolSearch.matches(label, query)) continue;
-                LinearLayout existing = resultRows.get(label);
-                if (existing != null) { results.addView(existing); matches++; continue; }
-                LinearLayout group = new LinearLayout(this);
-                group.setOrientation(LinearLayout.VERTICAL);
-                resultRows.put(label, group);
-                results.addView(group);
-                Button original = entry.getValue();
-                Button result = quickAction(dialog, label, original.isEnabled(), () -> {
-                    if (!busy && original.isEnabled()) original.performClick();
-                });
-                addSpaced(group, result, 48, 6);
-                if (!original.isEnabled()) {
-                    String hint = switch (label) {
-                        case "Batch tools", "Merge PDF" -> "Select at least two PDFs";
-                        case "Compare PDFs" -> "Select exactly two PDFs";
-                        default -> "Select one PDF";
-                    };
-                    group.addView(text(hint, 13, MUTED));
-                }
-                matches++;
-            }
-            if (matches == 0) addSpaced(results, text("No matching tools. Try a shorter search.", 14, MUTED), 48, 10);
-        };
-        search.addTextChangedListener(new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
-            public void onTextChanged(CharSequence value, int start, int before, int count) {}
-            public void afterTextChanged(android.text.Editable value) { filter.run(); }
-        });
-        filter.run();
-        dialog.setContentView(panel);
-        dialog.show();
-        var window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-            window.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-            int width = getResources().getDisplayMetrics().widthPixels;
-            int height = getResources().getDisplayMetrics().heightPixels;
-            window.setLayout(Math.min(dp(420), width - dp(24)), Math.min(dp(searching ? 620 : 480), (int) (height * .85f)));
-            window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE |
-                    (searching ? android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
-                            : android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN));
-            if (searching) search.requestFocus();
+    private void extractEmbedded() {
+        File input = sources.get(0).file();
+        runExport("embedded-images.zip", 1,
+                (output, report) -> PdfUtilities.extractImages(input, output, () -> canceled));
+    }
+
+    private void launchTool(HomeTool tool) {
+        if (busy || !tool.available(imageMode ? 0 : sources.size())) return;
+        switch (tool) {
+            case VIEWER -> viewPdf(sources.get(0));
+            case MERGE -> prepareMerge();
+            case SPLIT -> editPages("Split");
+            case COMPRESS -> chooseCompression();
+            case CROP -> chooseVisualCrop();
+            case SIGN -> signPdf(sources.get(0));
+            case TEXT -> chooseMarks("Add text");
+            case IMAGES -> openImages();
+            case ROTATE -> editPages("Rotate");
+            case ORGANIZE -> editPages("Organize");
+            case EXTRACT -> choosePageEdit("Extract pages");
+            case REMOVE -> choosePageEdit("Remove pages");
+            case WATERMARK -> chooseMarks("Watermark PDF");
+            case NUMBERS -> chooseMarks("Add page numbers");
+            case FORM -> chooseForm();
+            case BOOKMARKS -> utilityDialog("Add bookmark", sources.get(0).file());
+            case METADATA -> utilityDialog("Edit metadata", sources.get(0).file());
+            case REPAIR -> pickUtilityFile("Repair PDF");
+            case UNLOCK -> pickUtilityFile("Remove password");
+            case PROTECT -> utilityDialog("Protect PDF", sources.get(0).file());
+            case JPG -> chooseMarks("PDF to JPG");
+            case WORD -> convertOffice(false);
+            case EXCEL -> convertOffice(true);
+            case WEB -> chooseWebPage();
+            case GRAYSCALE -> grayscalePdf();
+            case EXTRACTIMAGES -> extractEmbedded();
+            case EXPORTTEXT -> utilityDialog("Export text", sources.get(0).file());
+            case ZIP -> utilityDialog("PDF to ZIP", sources.get(0).file());
+            case PRINT -> printPdf(sources.get(0));
+            case COMPARE -> comparePdfs();
+            case BATCH -> chooseBatch();
         }
-    }
-
-    private void collectTools(LinearLayout group, java.util.Map<String,Button> tools) {
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View child = group.getChildAt(i);
-            if (child instanceof Button action) tools.put(action.getText().toString(), action);
-            else if (child instanceof LinearLayout row) collectTools(row, tools);
-        }
-    }
-
-    private Button quickAction(android.app.Dialog dialog, String name, boolean enabled, Runnable open) {
-        Button action = button(name, false, () -> {
-            dialog.dismiss();
-            open.run();
-        });
-        styleToolCard(action);
-        action.setEnabled(enabled);
-        return action;
-    }
-
-    private void showConversions() {
-        LinearLayout panel = toolFields();
-        boolean singlePdf = !imageMode && sources.size() == 1;
-        panel.addView(text(singlePdf ? "Convert the selected PDF or create a new one."
-                : "Select one PDF on the home screen to enable PDF exports.", 14, MUTED));
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle("Convert PDF").setView(panel)
-                .setNegativeButton("Close", null).create();
-        addQuickRow(panel, quickAction(dialog, "Images to PDF", true, () -> mode.performClick()),
-                quickAction(dialog, "PDF to JPG", singlePdf, () -> chooseMarks("PDF to JPG")));
-        addQuickRow(panel, quickAction(dialog, "PDF to Word", singlePdf, () -> convertOffice(false)),
-                quickAction(dialog, "PDF to Excel", singlePdf, () -> convertOffice(true)));
-        addSpaced(panel, quickAction(dialog, "Web page to PDF", true, this::chooseWebPage), 48, 6);
-        dialog.show();
     }
 
     private void convertOffice(boolean workbook) {
@@ -1070,14 +909,14 @@ public final class MergeActivity extends Activity {
             @Override public void onPageStarted(android.webkit.WebView view, String address, Bitmap icon) {
                 failed[0] = false;
                 save.setEnabled(false);
-                state.setText("Loading web page…");
+                state.setText(R.string.web_loading);
             }
             @Override public void onReceivedError(android.webkit.WebView view,
                     android.webkit.WebResourceRequest request, android.webkit.WebResourceError error) {
                 if (request.isForMainFrame()) {
                     failed[0] = true;
                     save.setEnabled(false);
-                    state.setText("Could not load this web page.");
+                    state.setText(R.string.web_error);
                 }
             }
             @Override public void onReceivedHttpError(android.webkit.WebView view,
@@ -1085,12 +924,12 @@ public final class MergeActivity extends Activity {
                 if (request.isForMainFrame()) {
                     failed[0] = true;
                     save.setEnabled(false);
-                    state.setText("This website returned HTTP " + error.getStatusCode() + ".");
+                    state.setText(getString(R.string.web_http, error.getStatusCode()));
                 }
             }
             @Override public void onPageFinished(android.webkit.WebView view, String address) {
                 if (!failed[0]) {
-                    state.setText("Web page ready");
+                    state.setText(R.string.web_ready);
                     save.setEnabled(true);
                 }
             }
@@ -1108,15 +947,6 @@ public final class MergeActivity extends Activity {
         dialog.show();
         dialog.getWindow().setLayout(-1, -1);
         web.loadUrl(url);
-    }
-
-    private void addQuickRow(LinearLayout sheet, Button first, Button second) {
-        LinearLayout row = new LinearLayout(this);
-        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -1, 1);
-        left.setMarginEnd(dp(8));
-        row.addView(first, left);
-        row.addView(second, new LinearLayout.LayoutParams(0, -1, 1));
-        addSpaced(sheet, row, 58, 8);
     }
 
     private void comparePdfs() {
@@ -1306,6 +1136,7 @@ public final class MergeActivity extends Activity {
         boolean resumed = restoring != null;
         if (resumed) System.arraycopy(restoring.floats(),0,position,0,4);
         View placement = new View(this) {
+            private final android.graphics.RectF target = new android.graphics.RectF();
             private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
             @Override protected void onDraw(android.graphics.Canvas canvas) {
                 Bitmap page = previewPage[0];
@@ -1316,7 +1147,7 @@ public final class MergeActivity extends Activity {
                         (getWidth() + w) / 2, (getHeight() + h) / 2);
                 canvas.drawBitmap(page, null, pageArea, paint);
                 float x = pageArea.left + position[0] * w, y = pageArea.top + position[1] * h;
-                var target = new android.graphics.RectF(x, y, x + position[2] * w, y + position[3] * h);
+                target.set(x, y, x + position[2] * w, y + position[3] * h);
                 canvas.drawBitmap(signature, null, target, paint);
                 paint.setStyle(android.graphics.Paint.Style.STROKE);
                 paint.setStrokeWidth(dp(2));
@@ -1374,7 +1205,7 @@ public final class MergeActivity extends Activity {
                     return;
                 }
                 if (page == null) {
-                    hint.setText("This page could not be previewed.");
+                    hint.setText(R.string.preview_failed);
                     return;
                 }
                 previewPage[0] = page;
@@ -1384,7 +1215,7 @@ public final class MergeActivity extends Activity {
                     position[2] = Math.min(.28f, .15f / aspect);
                     position[3] = position[2] * aspect;
                 }
-                hint.setText("Page " + (index + 1) + " · Tap or drag to position the signature.");
+                hint.setText(getString(R.string.sign_page, index + 1));
                 placement.invalidate();
                 export.setEnabled(true);
             });
@@ -1505,6 +1336,7 @@ public final class MergeActivity extends Activity {
         int existingBytes = sources.stream().mapToInt(Source::size).sum();
         worker.execute(() -> {
             List<Source> added = new ArrayList<>();
+            List<HomePanel.Recent> opened = new ArrayList<>();
             List<String> issues = new ArrayList<>();
             int remaining = byteLimit - existingBytes;
             for (int index = 0; index < selected.size() && !canceled; index++) {
@@ -1516,7 +1348,7 @@ public final class MergeActivity extends Activity {
                 int item = index + 1;
                 runOnUiThread(() -> {
                     if (isDestroyed() || canceled) return;
-                    status.setText("Reading " + itemType + " " + item + " of " + selected.size() + "…");
+                    status.setText(getString(R.string.read_progress, itemType, item, selected.size()));
                     progress.setProgress(item - 1);
                 });
                 String name = displayName(uri);
@@ -1540,6 +1372,7 @@ public final class MergeActivity extends Activity {
                     Bitmap thumbnail = images ? PdfImages.decode(sourceFile, 144) : PdfPreview.render(sourceFile);
                     int size = (int) sourceFile.length();
                     added.add(new Source(name, sourceFile, size, pages, thumbnail));
+                    if (!images) opened.add(new HomePanel.Recent(uri,sourceFile,name,pages,size,thumbnail));
                     retained = true;
                     remaining -= size;
                 } catch (InvalidPasswordException | PdfInput.EncryptedFile exception) {
@@ -1563,8 +1396,10 @@ public final class MergeActivity extends Activity {
                     return;
                 }
                 sources.addAll(added);
+                for (var entry:opened) home.remember(entry);
+                if (!images && !added.isEmpty()) managing=false;
                 String summary = sources.size() + " files selected.";
-                finishWork(issues.isEmpty() ? summary : summary + "\n" + String.join("\n", issues));
+                finishWork(issues.isEmpty() ? "" : summary + "\n" + String.join("\n", issues));
             });
         });
     }
@@ -1644,7 +1479,7 @@ public final class MergeActivity extends Activity {
         if (!split) fields.addView(toggle);
         if (!split) pagePresets(fields, range, source.pages(), extract || tool.equals("Organize"), () -> current[0]);
         android.widget.CheckBox separate = new com.google.android.material.checkbox.MaterialCheckBox(this);
-        separate.setText("Save separate PDFs in a ZIP");
+        separate.setText(R.string.separate_zip);
         separate.setChecked(true);
         if (split) {
             fields.addView(separate);
@@ -1838,7 +1673,7 @@ public final class MergeActivity extends Activity {
         if (busy) return;
         if (fresh && !batchResults.isEmpty()) {
             new MaterialAlertDialogBuilder(this).setTitle("Replace last batch?")
-                    .setMessage("This removes previous batch results. Save them first in Quick tools if you need them.")
+                    .setMessage("This removes previous batch results. Save them first in Last batch results if you need them.")
                     .setNegativeButton("Keep batch",null)
                     .setPositiveButton("Replace", (d,b) -> {
                         PdfBatch.delete(batchResults);
@@ -2063,7 +1898,7 @@ public final class MergeActivity extends Activity {
         Runnable load = () -> {
             ready[0] = false;
             int requested = ++generation[0], index = page[0];
-            pageLabel.setText("Loading page " + (index + 1) + "…");
+            pageLabel.setText(getString(R.string.preview_loading_page, index + 1));
             selection.setEnabled(false);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
             worker.execute(() -> {
@@ -2131,7 +1966,7 @@ public final class MergeActivity extends Activity {
         EditText input = field.checkbox() ? null : toolInput(panel, "New value", field.value());
         android.widget.CheckBox checkbox = new com.google.android.material.checkbox.MaterialCheckBox(this);
         if (field.checkbox()) {
-            checkbox.setText("Checked");
+            checkbox.setText(R.string.form_checked);
             checkbox.setChecked(Boolean.parseBoolean(field.value()));
             panel.addView(checkbox);
         }
@@ -2526,7 +2361,7 @@ public final class MergeActivity extends Activity {
             panel.addView(button("Switch original / result", false, () -> {
                 original[0] = !original[0];
                 image.setImageBitmap(original[0] ? before : after);
-                label.setText((original[0] ? "Original" : mode) + " · Page " + (page + 1));
+                label.setText(getString(R.string.preview_mode, original[0] ? getString(R.string.preview_original) : mode, page + 1));
                 image.setContentDescription(label.getText());
             }));
         } else {
@@ -2593,7 +2428,7 @@ public final class MergeActivity extends Activity {
             finishWork("Unable to save here. Check Unsaved exports.");
             return;
         }
-        status.setText("Saving and verifying the result…");
+        status.setText(R.string.saving_verified);
         worker.execute(() -> {
             try {
                 ExportFile.Result result = DocumentAccess.save(getContentResolver(), item, destination);

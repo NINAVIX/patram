@@ -15,7 +15,7 @@ for name, limit in [('title.txt', 30), ('short_description.txt', 80), ('full_des
     value = (listing / name).read_text(encoding='utf-8-sig').strip()
     require(bool(value) and len(value) <= limit, f'{name}: missing or longer than {limit} characters')
 
-version = re.search(r'versionCode\s+(\d+)', (root / 'app/build.gradle').read_text()).group(1)
+version = re.search(r'versionCode\s*=?\s*(\d+)', (root / 'app/build.gradle').read_text()).group(1)
 changelog = (listing / 'changelogs' / f'{version}.txt').read_text(encoding='utf-8-sig').strip()
 require(bool(changelog) and len(changelog) <= 500, 'Missing or oversized version-code changelog')
 
@@ -31,7 +31,7 @@ for path in images:
 
 recipe = (root / 'fdroid/metadata/com.patram.pdf.yml').read_text(encoding='utf-8-sig')
 gradle = (root / 'app/build.gradle').read_text()
-name = re.search(r"""versionName\s+['"]([^'"]+)['"]""", gradle).group(1)
+name = re.search(r"""versionName\s*=?\s*['"]([^'"]+)['"]""", gradle).group(1)
 for field in [f'versionCode: {version}', f'CurrentVersionCode: {version}', f'versionName: {name}', f'CurrentVersion: {name}', f'commit: v{name}']:
     require(any(line.strip().removeprefix('- ') == field for line in recipe.splitlines()), f'Candidate recipe mismatch: {field}')
 require('Binaries:' in recipe and 'AllowedAPKSigningKeys:' in recipe, 'Upstream signing verification configuration missing')

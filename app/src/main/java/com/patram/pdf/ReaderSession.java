@@ -76,13 +76,13 @@ final class ReaderSession {
                 .putBoolean("invert", state.getBoolean("invert"))
                 .putString("bookmarks", state.getString("bookmarks", ""))
                 .putBoolean("fullscreen", state.getBoolean("fullscreen"))
-                .commit(); // Finish the small checkpoint before the process can be reclaimed.
+                .apply();
     }
 
     static synchronized void clear(Context context, File document) {
         SharedPreferences saved = preferences(context);
         if (document != null && document.getAbsolutePath().equals(saved.getString("file", null))) {
-            saved.edit().clear().commit();
+            saved.edit().clear().apply();
         }
     }
 }

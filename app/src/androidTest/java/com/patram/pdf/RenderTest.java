@@ -24,6 +24,25 @@ public class RenderTest {
         PDFBoxResourceLoader.init(InstrumentationRegistry.getInstrumentation().getTargetContext());
     }
 
+    @Test public void copyReadsOnlyRequestedPageAndHonorsPermissions() throws Exception {
+        try (PDDocument pdf = new PDDocument()) {
+            pdf.addPage(new PDPage());
+            PDPage page = new PDPage();
+            pdf.addPage(page);
+            try (PDPageContentStream stream = new PDPageContentStream(pdf, page)) {
+                stream.beginText();
+                stream.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA, 12);
+                stream.newLineAtOffset(40, 400);
+                stream.showText("Copy this page");
+                stream.endText();
+            }
+            assertEquals("", PageText.extract(pdf, 0));
+            assertEquals("Copy this page", PageText.extract(pdf, 1));
+            pdf.getCurrentAccessPermission().setCanExtractContent(false);
+            assertThrows(SecurityException.class, () -> PageText.extract(pdf, 1));
+        }
+    }
+
     private Bitmap render(File file) throws Exception {
         try (ParcelFileDescriptor fd=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY);
              PdfRenderer renderer=new PdfRenderer(fd);

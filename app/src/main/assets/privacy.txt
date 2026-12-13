@@ -13,3 +13,9 @@ Web page to PDF uses the internet when you request a page. Websites and their re
 Your file provider may use the network, including when Patram reads back a saved file for verification. Sharing, printing, opening links or reporting an issue sends information to the apps and services you choose. GitHub reports may be public. Keep private files and passwords out of reports.
 
 Donations are optional. Copying the UPI ID puts it on the system clipboard. Your payment app handles payments.
+
+Home screen
+
+Recent files show up to 12 PDFs in memory while this workspace is open. Use See all to clear or disable this list. Removing a recent entry leaves working copies intact. Favorites, tool use counts and the history preference are stored locally.
+
+Copying PDF text puts the selected text on the system clipboard. Text is extracted on your device.

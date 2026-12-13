@@ -1,0 +1,30 @@
+<resources>
+    <string name="reader_ui_open_pdf">Open PDF</string>
+    <string name="reader_ui_find_text">Find text</string>
+    <string name="reader_ui_jump">Go to page</string>
+    <string name="reader_ui_fit_width">Fit width</string>
+    <string name="reader_ui_fullscreen">Full screen</string>
+    <string name="reader_ui_light">Light theme</string>
+    <string name="reader_ui_dark">AMOLED dark theme</string>
+    <string name="reader_ui_share">Share PDF</string>
+    <string name="reader_ui_save_copy">Save a copy</string>
+    <string name="reader_ui_print">Print</string>
+    <string name="reader_ui_info">Document info</string>
+    <string name="reader_ui_remove_bookmark">Remove page bookmark</string>
+    <string name="reader_ui_bookmark">Bookmark this page</string>
+    <string name="reader_ui_restore">Restore page colors</string>
+    <string name="reader_ui_invert">Invert page colors</string>
+    <string name="reader_ui_back">Back</string>
+    <string name="reader_ui_menu">Reader menu</string>
+    <string name="reader_ui_prev">Previous page</string>
+    <string name="reader_ui_next">Next page</string>
+    <string name="reader_ui_position">Page position</string>
+    <string name="reader_ui_prev_result">Previous matching page</string>
+    <string name="reader_ui_next_result">Next matching page</string>
+    <string name="reader_ui_close_search">Close search</string>
+    <string name="reader_ui_no_document">No PDF open</string>
+    <string name="reader_ui_area">PDF document area</string>
+    <string name="reader_ui_bookmarks">Session bookmarks (%1$d)</string>
+    <string name="reader_ui_page_position">Page %1$d of %2$d. Go to page</string>
+    <string name="reader_ui_page_actions">PDF page %1$d. Swipe vertically to scroll. Pinch or double tap to zoom. Long press to select text.</string>
+</resources>

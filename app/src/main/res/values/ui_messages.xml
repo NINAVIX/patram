@@ -1,0 +1,37 @@
+<resources>
+    <string name="copy_page">Copy text</string>
+    <string name="copy_title">Select text · Page %1$d</string>
+    <string name="copy_loading">Reading page…</string>
+    <string name="copy_all">Copy all</string>
+    <string name="copy_empty">No selectable text on this page. Scanned pages need a text layer.</string>
+    <string name="copy_denied">This PDF restricts copying.</string>
+    <string name="copy_large">This page contains too much text. Use Export text instead.</string>
+    <string name="copy_failed">Could not copy this text.</string>
+    <string name="copy_done">Page text copied</string>
+    <string name="storage_summary">%1$s in private working files · %2$s removable</string>
+    <string name="preview_original">Original</string>
+    <string name="donate_upi">Donate with UPI  ↗</string>
+    <string name="youtube_ninavi">YouTube · @ninavi ↗</string>
+    <string name="resume_reading">Remember reading position</string>
+    <string name="show_recent_files">Show recent files</string>
+    <string name="cancel_work">Canceling processing…</string>
+    <string name="source_removed">%1$s removed.</string>
+    <string name="source_moved">%1$s moved to position %2$d.</string>
+    <string name="web_loading">Loading web page…</string>
+    <string name="web_error">Could not load this web page.</string>
+    <string name="web_http">This website returned HTTP %1$d.</string>
+    <string name="web_ready">Web page ready</string>
+    <string name="preview_failed">This page could not be previewed.</string>
+    <string name="sign_page">Page %1$d · Tap or drag to position the signature.</string>
+    <string name="read_progress">Reading %1$s %2$d of %3$d…</string>
+    <string name="separate_zip">Save separate PDFs in a ZIP</string>
+    <string name="preview_loading_page">Loading page %1$d…</string>
+    <string name="form_checked">Checked</string>
+    <string name="preview_mode">%1$s · Page %2$d</string>
+    <string name="saving_verified">Saving and verifying the result…</string>
+    <string name="opening_pdf">Opening PDF…</string>
+    <string name="page_counter">%1$d / %2$d</string>
+    <string name="render_failed">Could not render page %1$d.</string>
+    <string name="jump_number">%1$d</string>
+    <string name="choose_reader">Choose a PDF from the reader menu.</string>
+</resources>

@@ -11,35 +11,52 @@ if (!signingConfigured && uploadSigning.values().any { it }) {
 }
 
 android {
-    namespace 'com.patram.pdf'
-    compileSdk 36
-    buildToolsVersion '35.0.0'
+    namespace = 'com.patram.pdf'
+    compileSdk = 36
+    buildToolsVersion = '35.0.0'
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
     }
     defaultConfig {
-        applicationId 'com.patram.pdf'
-        minSdk 26
-        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
-        targetSdk 36
-        versionCode 40
-        versionName '1.4.0'
+        applicationId = 'com.patram.pdf'
+        minSdk = 26
+        testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+        targetSdk = 36
+        versionCode = 42
+        versionName = '1.5.1'
     }
     if (signingConfigured) {
         signingConfigs {
             upload {
-                storeFile file(uploadSigning.PATRAM_UPLOAD_KEYSTORE)
-                storePassword uploadSigning.PATRAM_UPLOAD_STORE_PASSWORD
-                keyAlias uploadSigning.PATRAM_UPLOAD_KEY_ALIAS
-                keyPassword uploadSigning.PATRAM_UPLOAD_KEY_PASSWORD
+                storeFile = file(uploadSigning.PATRAM_UPLOAD_KEYSTORE)
+                storePassword = uploadSigning.PATRAM_UPLOAD_STORE_PASSWORD
+                keyAlias = uploadSigning.PATRAM_UPLOAD_KEY_ALIAS
+                keyPassword = uploadSigning.PATRAM_UPLOAD_KEY_PASSWORD
             }
         }
         buildTypes.release.signingConfig = signingConfigs.upload
     }
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+// PDFBox uses CMS for certificate-encrypted documents. It never enrolls certificates
+// over EST. Omit that independent network client, including its permissive trust helpers.
+configurations {
+    pkixSource {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+def pdfPkix = tasks.register('pdfPkix', Jar) {
+    archiveFileName = 'pdf-pkix.jar'
+    destinationDirectory = layout.buildDirectory.dir('pdf-libraries')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    from({ zipTree(configurations.pkixSource.singleFile) }) {
+        exclude 'org/bouncycastle/est/**', 'META-INF/MANIFEST.MF', 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA'
     }
 }
 dependencies {
@@ -47,12 +64,18 @@ dependencies {
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'junit:junit:4.13.2'
     implementation 'com.google.android.material:material:1.13.0'
-    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+    implementation 'androidx.exifinterface:exifinterface:1.4.2'
+    implementation('com.tom-roush:pdfbox-android:2.0.27.0') {
+        exclude group: 'org.bouncycastle', module: 'bcpkix-jdk15to18'
+    }
+    pkixSource 'org.bouncycastle:bcpkix-jdk15to18:1.72'
+    implementation files(pdfPkix)
 }
 
 // OpenCensus is flagged by the F-Droid bot in Android host-side test tooling.
 // It must never become a dependency shipped with the release app.
 tasks.register('verifyReleaseDependencyPolicy') {
+    dependsOn pdfPkix
     group = 'verification'
     description = 'Reject OpenCensus libraries in the release runtime dependency graph.'
     doLast {
@@ -63,6 +86,11 @@ tasks.register('verifyReleaseDependencyPolicy') {
         if (!forbidden.isEmpty()) {
             throw new GradleException('OpenCensus found in release runtime: ' + forbidden.join(', '))
         }
-        logger.lifecycle('Release runtime dependency policy passed: no OpenCensus artifacts.')
+        def pkix = zipTree(pdfPkix.get().archiveFile.get().asFile)
+        if (!pkix.matching { include '**/org/bouncycastle/est/**' }.isEmpty()
+                || pkix.matching { include 'org/bouncycastle/cms/CMSEnvelopedData.class' }.isEmpty()) {
+            throw new GradleException('Expected CMS encryption support without the EST client.')
+        }
+        logger.lifecycle('Release dependency checks passed: CMS retained, EST and OpenCensus excluded.')
     }
 }
