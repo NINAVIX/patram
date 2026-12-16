@@ -8,7 +8,9 @@ Patram includes 31 PDF tools for Android 8.0 and later. No account, ads or subsc
 - Merge, split, crop, sign, watermark, compress and convert documents.
 - Documents are processed locally. Web page conversion uses the internet. See [Privacy](app/src/main/assets/privacy.txt).
 
-<img src="docs/crop.png" width="170" alt="Visual PDF cropping" /> <img src="docs/text.png" width="170" alt="Position text on a PDF in dark mode" />
+**Illustrated previews · Patram 1.5.2**
+
+<img src="docs/view0.svg" width="170" alt="Home preview" /> <img src="docs/view1.svg" width="170" alt="Reader preview" />
 
 ## Build
 

@@ -1,1 +1,18 @@
-<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://ninavix.github.io/patram/</loc></url></urlset>
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://ninavix.github.io/patram/</loc></url>
+  <url><loc>https://ninavix.github.io/patram/de/</loc></url>
+  <url><loc>https://ninavix.github.io/patram/fr/</loc></url>
+  <url><loc>https://ninavix.github.io/patram/es/</loc></url>
+  <url><loc>https://ninavix.github.io/patram/merge-pdf/</loc></url>
+  <url><loc>https://ninavix.github.io/patram/compress-pdf/</loc></url>
+  <url><loc>https://ninavix.github.io/patram/crop-pdf/</loc></url>
+  <url><loc>https://ninavix.github.io/patram/pdf-reader/</loc></url>
+  <url><loc>https://ninavix.github.io/patram/sign-pdf/</loc></url>
+  <url><loc>https://ninavix.github.io/patram/split-pdf/</loc></url>
+  <url><loc>https://ninavix.github.io/patram/image-to-pdf/</loc></url>
+  <url><loc>https://ninavix.github.io/patram/pdf-editor/</loc></url>
+  <url><loc>https://ninavix.github.io/patram/copy-pdf-text/</loc></url>
+  <url><loc>https://ninavix.github.io/patram/repair-pdf/</loc></url>
+  <url><loc>https://ninavix.github.io/patram/privacy/</loc></url>
+</urlset>
