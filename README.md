@@ -1,12 +1,14 @@
-# Patram
+# Patram – Free open-source PDF reader and editor for Android
 
-A free Android PDF reader and toolkit for Android 8.0 and later. No account, ads or subscription.
+Patram includes 31 PDF tools for Android 8.0 and later. No account, ads or subscription.
 
-[Download the latest APK](https://github.com/NINAVIX/patram/releases/latest) · [Report an issue](https://github.com/NINAVIX/patram/issues/new/choose)
+[Website](https://ninavix.github.io/patram/) · [Download the latest APK](https://github.com/NINAVIX/patram/releases/latest) · [Report an issue](https://github.com/NINAVIX/patram/issues/new/choose)
 
 - Read, search, bookmark and copy text from PDFs. Long-press a page or choose **Copy text** in the reader menu. Scans need an existing text layer.
 - Merge, split, crop, sign, watermark, compress and convert documents.
 - Documents are processed locally. Web page conversion uses the internet. See [Privacy](app/src/main/assets/privacy.txt).
+
+<img src="docs/crop.png" width="170" alt="Visual PDF cropping" /> <img src="docs/text.png" width="170" alt="Position text on a PDF in dark mode" />
 
 ## Build
 
