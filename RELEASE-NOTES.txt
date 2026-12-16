@@ -1,3 +1,3 @@
-Patram 1.5.1 (version code 42)
+Patram 1.5.2 (version code 43)
 
-Select and copy text from the current PDF page. Lower reader memory use, improve large-text layouts and remove unused certificate enrollment code.
+Long-press a word directly on a PDF, adjust the selection handles and tap Copy. Text selection requires a selectable text layer.

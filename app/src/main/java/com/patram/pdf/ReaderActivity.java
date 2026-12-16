@@ -86,6 +86,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         super.onCreate(state);
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
+                if (image != null && image.dismissSelection()) return;
                 if (fullscreen) setFullscreen(false);
                 else if (searching || !results.isEmpty()) clearSearch();
                 else finish();
@@ -410,6 +411,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
     }
 
     private void clearPages() {
+        image.dismissSelection();
         generation++;
         wanted = List.of();
         pendingPages.clear();
@@ -519,10 +521,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         scroll.addView(text);
         var dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(getString(R.string.copy_title, index + 1))
-                .setView(scroll).setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.copy_all, null).show();
-        var copy = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
-        copy.setEnabled(false);
+                .setView(scroll).setNegativeButton(android.R.string.cancel, null).show();
         java.util.concurrent.atomic.AtomicBoolean canceled = new java.util.concurrent.atomic.AtomicBoolean();
         dialog.setOnDismissListener(d -> canceled.set(true));
         searchWorker.execute(() -> {
@@ -548,22 +547,21 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                 text.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
                 text.setText(content);
                 text.setTextIsSelectable(true);
-                copy.setEnabled(true);
-                copy.setOnClickListener(v -> {
-                    android.content.ClipData clip = android.content.ClipData.newPlainText(getString(R.string.copy_page), content);
-                    if (android.os.Build.VERSION.SDK_INT >= 33) {
-                        android.os.PersistableBundle extras = new android.os.PersistableBundle();
-                        extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true);
-                        clip.getDescription().setExtras(extras);
-                    }
-                    try {
-                        getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);
-                        if (android.os.Build.VERSION.SDK_INT < 33) toast(getString(R.string.copy_done));
-                        dialog.dismiss();
-                    } catch (RuntimeException unavailable) { toast(getString(R.string.copy_failed)); }
-                });
             });
         });
+    }
+
+    private void copySelection(String content) {
+        android.content.ClipData clip = android.content.ClipData.newPlainText(getString(R.string.copy_page), content);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            android.os.PersistableBundle extras = new android.os.PersistableBundle();
+            extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true);
+            clip.getDescription().setExtras(extras);
+        }
+        try {
+            getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);
+            if (android.os.Build.VERSION.SDK_INT < 33) toast(getString(R.string.copy_done));
+        } catch (RuntimeException unavailable) { toast(getString(R.string.copy_failed)); }
     }
 
     private void showMenu() {
@@ -901,6 +899,190 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         private float zoom = 1, panX;
         private boolean scaling;
 
+        private final Paint highlight = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Rect selectionRect = new android.graphics.Rect();
+        private TextMap selected;
+        private int selectedPage = -1, drag, anchorFirst, anchorLast;
+        private volatile int selectionId;
+        private android.view.ActionMode actions;
+        private float offsetX, offsetY, lastTouchX, lastTouchY;
+        private boolean holding, fingerDown, tapClearsSelection;
+
+        private float leftEdge() { return (getWidth() - paperWidth()*zoom)/2 + panX; }
+        private float topEdge(int i) { return (float)((tops[i]-position)*zoom); }
+        private float pageHeight(int i) { return (float)(ratios[i]*paperWidth()*zoom); }
+
+        private boolean dismissSelection() {
+            boolean active = selected != null || holding;
+            selectionId++;
+            selected = null;
+            selectedPage = -1;
+            holding = false;
+            drag = 0;
+            if (actions != null) actions.finish();
+            invalidate();
+            return active;
+        }
+
+        private void beginSelection(MotionEvent event) {
+            if (!ready || scaling || tops.length == 0 || stopped) return;
+            float x = event.getX(), y = event.getY();
+            int i = pageAt(position + y/zoom);
+            float w = paperWidth()*zoom, h = pageHeight(i);
+            float u = (x-leftEdge())/w, v = (y-topEdge(i))/h;
+            if (u < 0 || u > 1 || v < 0 || v > 1 || pages.get(i) == null) return;
+            dismissSelection();
+            holding = true;
+            lastTouchX = x;
+            lastTouchY = y;
+            int id = selectionId;
+            File source = document;
+            searchWorker.execute(() -> {
+                if (closed || id != selectionId) return;
+                int error = R.string.copy_empty;
+                try (PDDocument pdf = PDDocument.load(source,
+                        com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly().setTempDir(getCacheDir()))) {
+                    TextMap map = PageText.positions(pdf, i);
+                    int hit = map.nearest(u,v,w,h,dp(7));
+                    if (hit >= 0) map.selectWord(hit);
+                    if (!map.glyphs.isEmpty()) {
+                        runOnUiThread(() -> {
+                            if (closed || id != selectionId || source != document || !ready) return;
+                            if (hit < 0) { dismissSelection(); return; }
+                            selected = map;
+                            selectedPage = i;
+                            anchorFirst = map.first;
+                            anchorLast = map.last;
+                            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                            extend(lastTouchX,lastTouchY);
+                            if (!fingerDown) finishDrag();
+                        });
+                        return;
+                    }
+                } catch (SecurityException denied) { error = R.string.copy_denied; }
+                catch (PageText.TooLong large) { error = R.string.copy_large; }
+                catch (IOException | RuntimeException failure) { error = R.string.copy_failed; }
+                int message = error;
+                runOnUiThread(() -> {
+                    if (!closed && id == selectionId) { dismissSelection(); toast(getString(message)); }
+                });
+            });
+        }
+
+        private float handleX(boolean start) {
+            var g = selected.glyphs.get(start ? selected.first : selected.last);
+            float edge = switch (g.angle()) {
+                case 180 -> start ? g.right() : g.left();
+                case 90 -> g.left();
+                case 270 -> g.right();
+                default -> start ? g.left() : g.right();
+            };
+            return leftEdge()+edge*paperWidth()*zoom;
+        }
+
+        private float handleY(boolean start) {
+            var g = selected.glyphs.get(start ? selected.first : selected.last);
+            float edge = switch (g.angle()) {
+                case 90 -> start ? g.top() : g.bottom();
+                case 270 -> start ? g.bottom() : g.top();
+                case 180 -> g.top();
+                default -> g.bottom();
+            };
+            return topEdge(selectedPage)+edge*pageHeight(selectedPage);
+        }
+
+        private void drawSelection(Canvas canvas) {
+            float w = paperWidth()*zoom, h = pageHeight(selectedPage);
+            float x = leftEdge(), y = topEdge(selectedPage);
+            highlight.setColor(inverted ? 0x805acfff : 0x665399ff);
+            for (int j=selected.first; j<=selected.last; j++) {
+                var g = selected.glyphs.get(j);
+                canvas.drawRect(x+w*g.left(),y+h*g.top(),x+w*g.right(),y+h*g.bottom(),highlight);
+            }
+            highlight.setColor(0xff176de0);
+            for (int n=0;n<2;n++) {
+                float hx=handleX(n==0), hy=handleY(n==0);
+                canvas.drawRect(hx-dp(1),hy-dp(5),hx+dp(1),hy+dp(9),highlight);
+                canvas.drawCircle(hx,hy+dp(9),dp(8),highlight);
+            }
+        }
+
+        private void extend(float x,float y) {
+            float w=paperWidth()*zoom,h=pageHeight(selectedPage);
+            int at=selected.nearest((x-leftEdge())/w,(y-topEdge(selectedPage))/h,w,h,Float.MAX_VALUE);
+            if (at < 0) return;
+            if (drag == 1) selected.first=Math.min(at,selected.last);
+            else if (drag == 2) selected.last=Math.max(at,selected.first);
+            else {
+                selected.first=Math.min(anchorFirst,at);
+                selected.last=Math.max(anchorLast,at);
+            }
+            invalidate();
+        }
+
+        private void finishDrag() {
+            holding=false;
+            drag=0;
+            var g=selected.glyphs.get(selected.first);
+            int x=Math.round(handleX(true)), y=Math.round(topEdge(selectedPage)+g.top()*pageHeight(selectedPage));
+            selectionRect.set(Math.max(0,x-dp(8)),Math.max(0,y),Math.min(getWidth(),x+dp(48)),
+                    Math.round(topEdge(selectedPage)+g.bottom()*pageHeight(selectedPage))+dp(18));
+            if (actions!=null) { actions.invalidateContentRect(); actions.hide(0); return; }
+            actions=startActionMode(new android.view.ActionMode.Callback2() {
+                @Override public boolean onCreateActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                    menu.add(0,android.R.id.copy,0,android.R.string.copy)
+                            .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_IF_ROOM);
+                    return true;
+                }
+                @Override public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) { return false; }
+                @Override public boolean onActionItemClicked(android.view.ActionMode mode, android.view.MenuItem item) {
+                    if (selected == null || item.getItemId()!=android.R.id.copy) return false;
+                    copySelection(selected.selected());
+                    mode.finish();
+                    return true;
+                }
+                @Override public void onDestroyActionMode(android.view.ActionMode mode) {
+                    if (mode==actions) { actions=null; dismissSelection(); }
+                }
+                @Override public void onGetContentRect(android.view.ActionMode mode,View view,android.graphics.Rect out) {
+                    out.set(selectionRect);
+                }
+            },android.view.ActionMode.TYPE_FLOATING);
+        }
+
+        private boolean selectionTouch(MotionEvent event) {
+            int action=event.getActionMasked();
+            float x=event.getX(), y=event.getY();
+            if (action==MotionEvent.ACTION_DOWN) {
+                fingerDown=true;
+                tapClearsSelection=selected!=null || holding;
+                if (selected!=null) {
+                    double a=Math.hypot(x-handleX(true),y-handleY(true)-dp(9));
+                    double b=Math.hypot(x-handleX(false),y-handleY(false)-dp(9));
+                    if (Math.min(a,b)<=dp(22)) {
+                        drag=a<=b?1:2;
+                        offsetX=handleX(drag==1)-x;
+                        offsetY=handleY(drag==1)-y-dp(3);
+                        if (actions!=null) actions.hide(3000);
+                        return true;
+                    }
+                }
+                dismissSelection();
+            }
+            if (action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL) fingerDown=false;
+            if (action==MotionEvent.ACTION_CANCEL || action==MotionEvent.ACTION_POINTER_DOWN) {
+                dismissSelection();
+                return false;
+            }
+            if (!holding && drag==0) return false;
+            if (action==MotionEvent.ACTION_MOVE) {
+                lastTouchX=x; lastTouchY=y;
+                if (selected!=null) extend(x+(drag==0?0:offsetX),y+(drag==0?0:offsetY));
+            }
+            if (action==MotionEvent.ACTION_UP && selected!=null) finishDrag();
+            return true;
+        }
+
         PageView() {
             super(ReaderActivity.this);
             scale = new ScaleGestureDetector(ReaderActivity.this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -936,9 +1118,9 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                     return true;
                 }
                 @Override public void onLongPress(MotionEvent event) {
-                    if (ready && !scaling && tops.length > 0) copyPage(pageAt(position + event.getY() / zoom));
+                    beginSelection(event);
                 }
-                @Override public boolean onSingleTapConfirmed(MotionEvent event) { return performClick(); }
+                @Override public boolean onSingleTapConfirmed(MotionEvent event) { return tapClearsSelection || performClick(); }
                 @Override public boolean onFling(MotionEvent first, MotionEvent last, float vx, float vy) {
                     if (scaling) return true;
                     scroller.fling(0, (int) position, 0, (int) (-vy / zoom), 0, 0, 0, (int) maxScroll());
@@ -1001,6 +1183,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         }
 
         void jump(int target) {
+            dismissSelection();
             scroller.forceFinished(true);
             zoom = 1;
             panX = 0;
@@ -1067,6 +1250,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         }
 
         @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+            dismissSelection();
             double fraction = oldW <= dp(24) ? 0 : position / (oldW - dp(24));
             calculatePages();
             if (oldW > 0 && w != oldW) position = fraction * paperWidth();
@@ -1096,11 +1280,20 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                             left + dp(16), Math.max(dp(24), top + dp(30)), paint);
                 }
             }
+            if (selected != null) drawSelection(canvas);
         }
 
         // GestureDetector calls performClick only once a double tap has been ruled out.
         @android.annotation.SuppressLint("ClickableViewAccessibility")
         @Override public boolean onTouchEvent(MotionEvent event) {
+            boolean wasHolding = holding;
+            if (selectionTouch(event)) {
+                if (wasHolding && event.getActionMasked()==MotionEvent.ACTION_UP) {
+                    scale.onTouchEvent(event);
+                    gestures.onTouchEvent(event);
+                }
+                return true;
+            }
             scale.onTouchEvent(event);
             gestures.onTouchEvent(event);
             return true;

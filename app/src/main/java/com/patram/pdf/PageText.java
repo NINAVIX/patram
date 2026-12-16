@@ -23,6 +23,32 @@ final class PageText extends Writer {
         return output.text.toString().trim();
     }
 
+    static TextMap positions(PDDocument pdf, int page) throws IOException {
+        if (!pdf.getCurrentAccessPermission().canExtractContent()) throw new SecurityException();
+        if (page < 0 || page >= pdf.getNumberOfPages()) throw new IOException();
+        TextMap map = new TextMap();
+        PDFTextStripper stripper = new PDFTextStripper() {
+            @Override protected void writeWordSeparator() throws IOException { map.separator(" "); }
+            @Override protected void writeLineSeparator() throws IOException { map.separator("\n"); }
+            @Override protected void writeString(String value,
+                    java.util.List<com.tom_roush.pdfbox.text.TextPosition> positions) throws IOException {
+                for (var p : positions) {
+                    boolean sideways = p.getRotation() % 180 != 0;
+                    float height = Math.max(p.getHeightDir(), p.getYScale() * .72f);
+                    map.add(p.getUnicode(), p.getX(), p.getY(), Math.max(p.getWidthDirAdj(), height * .1f),
+                            height, p.getRotation() - Math.round(p.getDir()),
+                            sideways ? p.getPageHeight() : p.getPageWidth(),
+                            sideways ? p.getPageWidth() : p.getPageHeight());
+                }
+            }
+        };
+        stripper.setStartPage(page + 1);
+        stripper.setEndPage(page + 1);
+        stripper.setSortByPosition(true);
+        stripper.writeText(pdf, new PageText());
+        return map;
+    }
+
     @Override public void write(char[] chars, int start, int count) throws IOException {
         if (count > LIMIT - text.length()) throw new TooLong();
         text.append(chars, start, count);

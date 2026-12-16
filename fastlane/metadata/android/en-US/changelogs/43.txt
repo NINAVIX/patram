@@ -1,0 +1,1 @@
+Long-press a word directly on a PDF, adjust the selection handles and tap Copy. Text selection requires a selectable text layer.

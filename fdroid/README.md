@@ -8,7 +8,7 @@ The upstream listing is under fastlane/metadata/android/en-US/. It includes titl
 
 ## Candidate build recipe
 
-Copy metadata/com.patram.pdf.yml from this directory into a checkout of fdroiddata. The recipe targets the v1.5.1 tag (version code 42) and the app Gradle module. No signing passwords, private key or external account are required to compile an unsigned release.
+Copy metadata/com.patram.pdf.yml from this directory into a checkout of fdroiddata. The recipe targets the v1.5.2 tag (version code 43) and the app Gradle module. No signing passwords, private key or external account are required to compile an unsigned release.
 
 Binaries and AllowedAPKSigningKeys request verification against the upstream signed APK. The listed SHA-256 fingerprint is public certificate data, not a secret key. This approach is intended to retain update compatibility with the GitHub APK, but reproducibility has NOT been verified. Do not claim signature compatibility through F-Droid until this check passes. If it fails, investigate the byte differences and build tool versions rather than removing the check without discussing the signing consequences.
 
@@ -21,7 +21,7 @@ On an appropriate Linux F-Droid build environment, run:
 ```sh
 fdroid readmeta
 fdroid lint com.patram.pdf
-fdroid build --test com.patram.pdf:42
+fdroid build --test com.patram.pdf:43
 ```
 
 Use F-Droid's official build environment and verification/publishing tools to check the upstream APK match. A GitHub Gradle build or metadata lint alone is not a substitute for F-Droid's scanner, isolated build and reproducibility checks.

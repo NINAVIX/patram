@@ -38,7 +38,14 @@ public class RenderTest {
             }
             assertEquals("", PageText.extract(pdf, 0));
             assertEquals("Copy this page", PageText.extract(pdf, 1));
+            TextMap map = PageText.positions(pdf, 1);
+            int hit = map.nearest(76f/612, 388f/792, 612, 792, 5);
+            assertTrue(hit >= 0);
+            map.selectWord(hit);
+            assertEquals("this", map.selected());
+            assertTrue(PageText.positions(pdf, 0).glyphs.isEmpty());
             pdf.getCurrentAccessPermission().setCanExtractContent(false);
+            assertThrows(SecurityException.class, () -> PageText.positions(pdf, 1));
             assertThrows(SecurityException.class, () -> PageText.extract(pdf, 1));
         }
     }

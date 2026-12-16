@@ -2,7 +2,6 @@
     <string name="copy_page">Copy text</string>
     <string name="copy_title">Select text · Page %1$d</string>
     <string name="copy_loading">Reading page…</string>
-    <string name="copy_all">Copy all</string>
     <string name="copy_empty">No selectable text on this page. Scanned pages need a text layer.</string>
     <string name="copy_denied">This PDF restricts copying.</string>
     <string name="copy_large">This page contains too much text. Use Export text instead.</string>
