@@ -4,6 +4,27 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class MarkLayoutTest {
+    @Test public void rotatedCornersStayInsidePortraitAndLandscapePages() {
+        for (int angle=-180;angle<=180;angle++) {
+            double c=Math.cos(Math.toRadians(angle)),s=Math.sin(Math.toRadians(angle));
+            for(int w : new int[]{300,800}) {
+                int h=1100-w;
+                var box=MarkLayout.contain(w,h,w,0,720,80,angle);
+                for(int x:new int[]{-360,360}) for(int y:new int[]{-40,40}) {
+                    double px=box.x()+box.scale()*(x*c-y*s);
+                    double py=box.y()+box.scale()*(x*s+y*c);
+                    assertTrue(px>=-.001 && px<=w+.001 && py>=-.001 && py<=h+.001);
+                }
+            }
+        }
+    }
+
+    @Test public void rotatedTextPivotsAroundVisualCenter() {
+        var mark=MarkLayout.fit(600,800,3,.7f,-.2f,.25f,.75f,20,45);
+        assertEquals(150,mark.x()+mark.width()/2,.001);
+        assertEquals(200,mark.baseline()+.25f*mark.size(),.001);
+    }
+
     @Test public void centeredTextUsesPdfBaselineAndFontMetrics() {
         var mark=MarkLayout.fit(600,800,3,.7f,-.2f,.25f,.75f,20);
         assertEquals(120,mark.x(),.001);

@@ -14,6 +14,11 @@ import java.util.Locale;
 final class ExportFile {
     private ExportFile() {}
 
+    static String extension(String name) {
+        int dot=name.lastIndexOf('.');
+        return dot>=0 && name.substring(dot).matches("[.][a-zA-Z0-9]{1,8}") ? name.substring(dot) : ".tmp";
+    }
+
     static String mime(String name) {
         return switch (name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT)) {
             case "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";

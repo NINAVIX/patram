@@ -1,0 +1,26 @@
+<resources>
+    <string name="compare_title">Compare PDFs</string>
+    <string name="compare_status">%1$d / %2$d · %3$s</string>
+    <string name="compare_highlight">Highlight changes · red on left, green on right</string>
+    <string name="compare_left_missing">Only in the second PDF</string>
+    <string name="compare_right_missing">Only in the first PDF</string>
+    <string name="compare_equal">Same at preview resolution</string>
+    <string name="compare_changed">Visual differences found</string>
+    <string name="compare_report">Export report</string>
+    <string name="compare_prev">Prev</string>
+    <string name="compare_next">Next</string>
+    <string name="compare_go">Go</string>
+    <string name="compare_jump">Page number</string>
+    <string name="photo_hint">Drag corners to crop or drag inside to reposition. Edits affect only this image in the new PDF.</string>
+    <string name="photo_rotate">Rotate clockwise 90°</string>
+    <string name="photo_reset">Reset image</string>
+    <string name="photo_title">Crop or rotate each image</string>
+    <string name="photo_edit">%1$d. %2$s</string>
+    <string name="photo_changed">Edited · %1$s</string>
+    <string name="photo_limit">This crop exceeds 16 megapixels. Select a smaller area or use the original JPEG.</string>
+    <string name="jpg_resolution">Target resolution</string>
+    <string name="jpg_quality">JPEG quality</string>
+    <string name="jpg_limit">Each image is limited to 12 megapixels. Large pages may use a lower resolution.</string>
+    <string name="word_info">Convert selectable text, simple tables and supported embedded pictures to Word. Complex layouts may reflow. Scans remain pictures.</string>
+    <string name="excel_info">Create one sheet per page. Patram uses text alignment to estimate columns and preserve empty cells. Check the results before using them.</string>
+</resources>

@@ -13,30 +13,40 @@ final class MarkPlacementView extends View {
     private final Paint paper = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final String label;
-    private final ShapedMark shaped;
+    private String label;
+    private final MarkDesign design;
+    private MarkDesign.Metrics metrics;
     private final float[] settings;
     private final Runnable changed;
-    private final float units, ascent, descent;
+    private float ascent,descent;
     private Bitmap bitmap;
-    private float width, height, oldX, oldY;
+    private float width, height;
+    private final OverlayTouch touch;
+    Runnable syncRotation = () -> {};
     private boolean dragging;
-    private MarkLayout layout;
+    private java.util.List<MarkLayout> placements;
 
-    MarkPlacementView(Context context,String label,float[] settings,Runnable changed) {
+    MarkPlacementView(Context context,String label,float[] settings,Runnable changed,MarkDesign design) {
         super(context);
-        this.label=label;
+        this.design=design;
+        setLabel(label);
+        touch = new OverlayTouch(settings,false);
         this.settings=settings;
         this.changed=changed;
-        shaped = PdfMarks.standard(label) ? null : new ShapedMark(label);
-        units = shaped == null ? PdfMarks.units(label) : shaped.units();
-        ascent = shaped == null ? PdfMarks.ascent() : shaped.ascent();
-        descent = shaped == null ? PdfMarks.descent() : shaped.descent();
-        ink.setColor(0xff262626);
+        ink.setColor(design.color());
+        ink.setTypeface(design.typeface());
+        ink.setFilterBitmap(true);
         outline.setColor(0xff14bfa5);
         outline.setStyle(Paint.Style.STROKE);
         outline.setStrokeWidth(getResources().getDisplayMetrics().density);
-        setContentDescription("Text placement preview. Touch or drag on the PDF to reposition text.");
+        setContentDescription(getResources().getString(R.string.overlay_gesture));
+    }
+
+    void setLabel(String value) {
+        label=value;
+        metrics=design.measure(label);
+        ascent=metrics.above();
+        descent=metrics.below();
     }
 
     void setPage(Bitmap value,float w,float h) {
@@ -57,7 +67,7 @@ final class MarkPlacementView extends View {
 
     void update() {
         if (bitmap!=null) {
-            layout=MarkLayout.fit(width,height,units,ascent,descent,settings[0],settings[1],settings[2]);
+            placements=design.layouts(width,height,metrics,settings);
             ink.setAlpha(Math.round(255*settings[3]));
         }
         invalidate();
@@ -70,6 +80,11 @@ final class MarkPlacementView extends View {
         float w=width*scale,h=height*scale;
         page.set((getWidth()-w)/2,(getHeight()-h)/2,(getWidth()+w)/2,(getHeight()+h)/2);
         canvas.drawBitmap(bitmap,null,page,paper);
+        touch.guides(canvas,page,false);
+        for (MarkLayout layout:placements) drawMark(canvas,layout,scale);
+    }
+
+    private void drawMark(Canvas canvas,MarkLayout layout,float scale) {
         float x=page.left+layout.x()*scale, y=page.bottom-layout.baseline()*scale;
         ink.setTextSize(layout.size()*scale);
         ink.setTextScaleX(1);
@@ -77,8 +92,11 @@ final class MarkPlacementView extends View {
         if (measured>0) ink.setTextScaleX(layout.width()*scale/measured);
         canvas.save();
         canvas.clipRect(page);
-        if (shaped == null) canvas.drawText(label,x,y,ink);
-        else shaped.draw(canvas, x, y, layout.size()*scale, settings[3]);
+        canvas.rotate(settings[4],x+layout.width()*scale/2,y-(ascent+descent)*ink.getTextSize()/2);
+        if (design.image()!=null) {
+            canvas.drawBitmap(design.image(),null,new RectF(x,y-ascent*layout.size()*scale,x+layout.width()*scale,y),ink);
+        } else if (metrics.shaped()==null) canvas.drawText(label,x,y,ink);
+        else metrics.shaped().draw(canvas, x, y, layout.size()*scale, settings[3]);
         if (dragging) canvas.drawRect(x-3,y-ascent*ink.getTextSize()-3,
                 x+layout.width()*scale+3,y-descent*ink.getTextSize()+3,outline);
         canvas.restore();
@@ -86,29 +104,15 @@ final class MarkPlacementView extends View {
 
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (bitmap==null || !isEnabled()) return false;
-        int action=event.getActionMasked();
-        if (action==MotionEvent.ACTION_DOWN) {
-            if (!page.contains(event.getX(),event.getY())) return false;
-            oldX=settings[0]; oldY=settings[1];
-            dragging=true;
-            getParent().requestDisallowInterceptTouchEvent(true);
-        }
-        if (!dragging) return false;
-        if (action==MotionEvent.ACTION_CANCEL) {
-            settings[0]=oldX; settings[1]=oldY;
-        } else {
-            settings[0]=Math.max(0,Math.min(1,(event.getX()-page.left)/page.width()));
-            settings[1]=Math.max(0,Math.min(1,(event.getY()-page.top)/page.height()));
-        }
-        if (action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL) {
-            dragging=false;
-            getParent().requestDisallowInterceptTouchEvent(false);
-            if (action==MotionEvent.ACTION_UP) { performClick(); changed.run(); }
-        }
-        update();
-        return true;
+        dragging = event.getActionMasked()!=MotionEvent.ACTION_UP
+                && event.getActionMasked()!=MotionEvent.ACTION_CANCEL;
+        boolean handled = touch.handle(this,event,page,()->{
+            syncRotation.run();
+            update();
+        },changed);
+        if (handled && event.getActionMasked()==MotionEvent.ACTION_UP && touch.isTap()) performClick();
+        return handled;
     }
 
     @Override public boolean performClick() { super.performClick(); return true; }
 }
-

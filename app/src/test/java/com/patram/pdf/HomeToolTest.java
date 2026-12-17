@@ -22,8 +22,8 @@ public class HomeToolTest {
             boolean standalone = List.of(REPAIR, UNLOCK, IMAGES, WEB).contains(t);
             assertEquals(t.name, standalone, t.available(0));
             assertEquals(t.name, !List.of(MERGE, BATCH, COMPARE).contains(t), t.available(1));
-            assertEquals(t.name, standalone || t == MERGE || t == BATCH || t == COMPARE, t.available(2));
-            assertEquals(t.name, standalone || t == MERGE || t == BATCH, t.available(3));
+            assertEquals(t.name, standalone || t == ZIP || t == MERGE || t == BATCH || t == COMPARE, t.available(2));
+            assertEquals(t.name, standalone || t == ZIP || t == MERGE || t == BATCH, t.available(3));
         }
     }
 }

@@ -1,0 +1,21 @@
+<resources>
+    <string name="work_stopped">Processing canceled</string>
+    <string name="work_notice">Patram</string>
+    <string name="work_canceled">Your original files are unchanged.</string>
+    <string name="work_signed">This PDF contains a digital signature. Editing it could invalidate the signature. Choose an unsigned copy to continue.</string>
+    <string name="work_signed_merge">At least one selected PDF contains a digital signature. Replace signed files with unsigned copies or remove them before merging.</string>
+    <string name="metadata_reading">Reading document properties…</string>
+    <string name="metadata_failed">Could not read the document properties. No changes were made.</string>
+    <string name="metadata_title">Title</string>
+    <string name="metadata_author">Author</string>
+    <string name="protect_password">New password</string>
+    <string name="protect_confirm">Confirm password</string>
+    <string name="protect_mismatch">Passwords do not match. Enter the same password twice.</string>
+    <string name="protect_empty">Enter a password.</string>
+    <string name="unlock_owner">Owner password</string>
+    <string name="unlock_wrong">Incorrect password. Check the password and try again.</string>
+    <string name="unlock_permission">This password opens the document. Enter the owner password to remove protection.</string>
+    <string name="unlock_plain">This PDF already has no password protection.</string>
+    <string name="unlock_failed">Unable to read this PDF. The file may be damaged or use an unsupported encryption method.</string>
+    <string name="unlock_retry">Try again</string>
+</resources>

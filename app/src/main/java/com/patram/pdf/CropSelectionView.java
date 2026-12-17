@@ -13,6 +13,24 @@ final class CropSelectionView extends View {
     private final Paint paint = new Paint(3);
     private int handle = -1;
     private float lastX, lastY;
+    private int preset;
+    private float width,height;
+    private Runnable changed=()->{};
+    private Runnable committed=()->{};
+    private float[] before;
+    void onCommit(Runnable callback) { committed=callback; }
+    void onChange(Runnable callback) { changed=callback; }
+    CropPlan.Crop crop() { return new CropPlan.Crop(bounds(),preset); }
+    void show(CropPlan.Crop crop,float w,float h) {
+        width=w; height=h; preset=crop.preset();
+        restore(crop.fit(w,h));
+    }
+    void preset(int index) {
+        if (!isEnabled() || page==null) return;
+        float[] base=index==0 ? bounds() : new float[]{0,0,1,1};
+        show(new CropPlan.Crop(base,index),width,height);
+        changed.run(); committed.run();
+    }
     CropSelectionView(Context context) { super(context); setContentDescription("PDF crop preview. Drag corners to resize or drag inside to move selection."); }
     void setPage(Bitmap bitmap) { if(page != null) page.recycle(); page=bitmap; invalidate(); }
     void release() { if(page != null) page.recycle(); page=null; }
@@ -21,7 +39,14 @@ final class CropSelectionView extends View {
         selection.set(bounds[0], bounds[1], bounds[2], bounds[3]);
         invalidate();
     }
-    void reset() { selection.set(0,0,1,1); invalidate(); }
+    void manual(float[] bounds) {
+        preset=0;
+        restore(bounds);
+        changed.run();
+        committed.run();
+    }
+    boolean loaded() { return page!=null && isEnabled(); }
+    void reset() { preset=0; selection.set(0,0,1,1); invalidate(); changed.run(); committed.run(); }
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         canvas.drawColor(Color.rgb(35,35,40));
@@ -44,11 +69,12 @@ final class CropSelectionView extends View {
         canvas.drawCircle(r.right,r.bottom,9,paint);
     }
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if(page==null || paper.width()<=0)return false;
+        if(!isEnabled() || page==null || paper.width()<=0)return false;
         float x=Math.max(0,Math.min(1,(e.getX()-paper.left)/paper.width()));
         float y=Math.max(0,Math.min(1,(e.getY()-paper.top)/paper.height()));
         if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
             getParent().requestDisallowInterceptTouchEvent(true);
+            before=bounds();
             float tolerance=28*getResources().getDisplayMetrics().density;
             handle=-1;
             float[][] corners={{selection.left,selection.top},{selection.right,selection.top},{selection.left,selection.bottom},{selection.right,selection.bottom}};
@@ -59,11 +85,30 @@ final class CropSelectionView extends View {
         }
         if(e.getActionMasked()==MotionEvent.ACTION_MOVE && handle>=0){
             if(handle==4){float dx=Math.max(-selection.left,Math.min(1-selection.right,x-lastX));float dy=Math.max(-selection.top,Math.min(1-selection.bottom,y-lastY));selection.offset(dx,dy);}
+            else if(preset!=0) {
+                boolean left=handle==0||handle==2, top=handle<2;
+                float ax=left?selection.right:selection.left, ay=top?selection.bottom:selection.top;
+                float ratio=CropPlan.RATIOS[preset]*height/width;
+                float max=Math.min(left?ax:1-ax,(top?ay:1-ay)*ratio);
+                float proposed=((left?ax-x:x-ax)+(top?ay-y:y-ay)*ratio)/2;
+                float w=Math.min(max,Math.max(Math.max(.04f,.04f*ratio),proposed));
+                float h=w/ratio;
+                selection.set(left?Math.max(0,ax-w):ax,top?Math.max(0,ay-h):ay,
+                        left?ax:Math.min(1,ax+w),top?ay:Math.min(1,ay+h));
+            }
             else {if(handle==0||handle==2)selection.left=Math.min(x,selection.right-.04f);else selection.right=Math.max(x,selection.left+.04f);
                 if(handle<2)selection.top=Math.min(y,selection.bottom-.04f);else selection.bottom=Math.max(y,selection.top+.04f);}
-            lastX=x;lastY=y;invalidate();return true;
+            lastX=x;lastY=y;changed.run();invalidate();return true;
         }
-        if(e.getActionMasked()==MotionEvent.ACTION_UP || e.getActionMasked()==MotionEvent.ACTION_CANCEL){handle=-1;getParent().requestDisallowInterceptTouchEvent(false);performClick();return true;}
+        if(e.getActionMasked()==MotionEvent.ACTION_UP || e.getActionMasked()==MotionEvent.ACTION_CANCEL){
+            handle=-1;
+            getParent().requestDisallowInterceptTouchEvent(false);
+            if(e.getActionMasked()==MotionEvent.ACTION_CANCEL) {
+                if(before!=null) { restore(before); changed.run(); }
+            } else { committed.run(); performClick(); }
+            before=null;
+            return true;
+        }
         return true;
     }
     @Override public boolean performClick(){super.performClick();return true;}

@@ -46,7 +46,18 @@ final class PdfPages {
 
     static void write(File sourceFile, List<Integer> order, Set<Integer> rotations, int degrees, File output)
             throws IOException {
+        writePages(sourceFile, order, rotations, degrees, output, true);
+    }
+
+    // Printing a subset creates a temporary print stream, never an editable export.
+    static void printSubset(File sourceFile, List<Integer> order, File output) throws IOException {
+        writePages(sourceFile, order, java.util.Collections.emptySet(), 0, output, false);
+    }
+
+    private static void writePages(File sourceFile, List<Integer> order, Set<Integer> rotations,
+                                   int degrees, File output, boolean editing) throws IOException {
         try (PDDocument pdf = PdfInput.open(sourceFile)) {
+            if (editing) PdfInput.requireUnsigned(pdf);
             int count = pdf.getNumberOfPages();
             Set<Integer> kept = new HashSet<>(order);
             if (order.isEmpty() || kept.size() != order.size()) throw new IOException("Invalid page order");
@@ -80,13 +91,14 @@ final class PdfPages {
 
     static void split(File sourceFile, List<List<Integer>> groups, File output, BooleanSupplier canceled)
             throws IOException {
+        PdfInput.requireUnsigned(sourceFile);
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(output.toPath()))) {
             int part = 0;
             for (List<Integer> group : groups) {
                 if (canceled.getAsBoolean()) throw new IOException("Canceled");
                 File pdf = File.createTempFile("part-", ".pdf", output.getParentFile());
                 try {
-                    write(sourceFile, group, java.util.Collections.emptySet(), 0, pdf);
+                    writePages(sourceFile, group, java.util.Collections.emptySet(), 0, pdf, false);
                     zip.putNextEntry(new ZipEntry("part-" + (++part) + ".pdf"));
                     Files.copy(pdf.toPath(), zip);
                     zip.closeEntry();

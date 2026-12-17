@@ -20,7 +20,20 @@ require(permissions <= {'android.permission.INTERNET', 'com.patram.pdf.DYNAMIC_R
 for provider in app.findall('provider'):
     require(provider.get(android + 'exported') == 'false', 'Exported provider')
 paths = ET.parse(main / 'res/xml/file_paths.xml').getroot()
-require({(node.tag, node.get('path')) for node in paths} == {('files-path', 'reader/'), ('cache-path', 'reader/')}, 'Unexpected shared directories')
+# Only completed reader documents and temporary export previews can receive URI grants.
+expected = {
+    ('files-path', 'reader_documents', 'reader/'),
+    ('cache-path', 'reader', 'reader/'),
+    ('cache-path', 'exports', 'exports/'),
+}
+require(len(paths) == len(expected) and
+        {(node.tag, node.get('name'), node.get('path')) for node in paths} == expected,
+        'Unexpected shared directories')
+providers = [p for p in app.findall('provider') if p.get(android + 'name') == 'androidx.core.content.FileProvider']
+require(len(providers) == 1 and providers[0].get(android + 'grantUriPermissions') == 'true'
+        and any(m.get(android + 'name') == 'android.support.FILE_PROVIDER_PATHS'
+                and m.get(android + 'resource') == '@xml/file_paths' for m in providers[0].findall('meta-data')),
+        'Check FileProvider grants and paths')
 rules = ET.parse(main / 'res/xml/data_extraction_rules.xml')
 for section in ['cloud-backup', 'device-transfer']:
     excluded = {node.get('domain') for node in rules.findall(section + '/exclude') if node.get('path') == '.'}

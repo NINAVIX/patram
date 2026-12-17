@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 final class TemporaryFiles {
     static final long DAY = 86_400_000L;
     private static final Pattern WORK = Pattern.compile(
-            "((patram-input-|export-|PDFBox)[0-9]+[.]tmp|"
+            "(preview-[0-9]+[.](pdf|jpg|txt|zip|docx|xlsx|tmp)|(patram-input-|export-|PDFBox)[0-9]+[.]tmp|"
             + "(grayscale|pages|batch|part|placement|compressed|merged|print|preview|mark-preview|render|gray-source)-[0-9]+[.](pdf|zip))");
     private static final Pattern READ = Pattern.compile("(selected|read)-[0-9]+[.]pdf");
     long total, available, freed;

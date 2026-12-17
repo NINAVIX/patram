@@ -1,0 +1,16 @@
+<resources>
+    <string name="compression_title">Compress PDF on this device</string>
+    <string name="compression_light">Light · Higher image quality</string>
+    <string name="compression_strong">Strong · Smaller images</string>
+    <string name="compression_busy">Compressing images on this device…</string>
+    <string name="compression_page">Checking page %1$d of %2$d…</string>
+    <string name="compression_check">Checking file size and preparing preview…</string>
+    <string name="compression_none">No size reduction</string>
+    <string name="compression_unchanged">This setting couldn’t make the file smaller. Text-only PDFs and optimized images often have little room for compression. No copy was created. Your original is unchanged.</string>
+    <string name="compression_retry">Try Strong</string>
+    <string name="compression_cancelled">Compression canceled.</string>
+    <string name="compression_failed">Compression failed</string>
+    <string name="compression_problem">Patram couldn’t compress this PDF. Check available storage or try another PDF. Your original is unchanged.</string>
+    <string name="compression_signed">This PDF has a digital signature. Use an unsigned copy to preserve the original signature.</string>
+    <string name="compression_memory">The images in this file need more memory than is available. Try splitting the PDF first. Your original is unchanged.</string>
+</resources>

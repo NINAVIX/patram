@@ -43,8 +43,13 @@ final class ShapedMark {
         return true;
     }
 
-    ShapedMark(String text) {
+    ShapedMark(String text) { this(text,MarkDesign.DEFAULT); }
+
+    ShapedMark(String string,MarkDesign style) {
+        String text=string;
         TextPaint paint = paint();
+        paint.setColor(style.color());
+        paint.setTypeface(style.typeface());
         int measured = Math.max(1, (int) Math.ceil(Layout.getDesiredWidth(text, paint)) + 2);
         line = StaticLayout.Builder.obtain(text, 0, text.length(), paint, measured)
                 .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)

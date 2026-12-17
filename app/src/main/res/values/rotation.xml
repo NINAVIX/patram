@@ -1,0 +1,6 @@
+<resources>
+    <string name="overlay_angle">Rotation %1$d°</string>
+    <string name="overlay_rotation">Rotation in degrees</string>
+    <string name="overlay_reset">Reset to 0°</string>
+    <string name="overlay_gesture">Drag with one finger to move. Pinch to resize or twist with two fingers to rotate.</string>
+</resources>

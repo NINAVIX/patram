@@ -47,6 +47,25 @@ final class PdfBatch {
         }
     }
 
+    static String archiveName(String raw) {
+        String base=raw.trim().replaceFirst("(?i)([.]zip)+$", "").trim();
+        if (base.isEmpty() || base.length()>80 || base.matches("[. ]+") || !ExportFile.name("",base+".zip").equals(base+".zip") ||
+                base.chars().anyMatch(c->c<32 || "/\\:*?\"<>|".indexOf(c)>=0))
+            throw new IllegalArgumentException();
+        return base+".zip";
+    }
+
+    static void rotate(File input,File output,int degrees,BooleanSupplier canceled) throws IOException {
+        try(var pdf=PdfInput.open(input)) {
+            PdfInput.requireUnsigned(pdf);
+            for(var page:pdf.getPages()) {
+                if(canceled.getAsBoolean()) throw new InterruptedIOException();
+                page.setRotation(Math.floorMod(page.getRotation()+degrees,360));
+            }
+            pdf.save(output);
+        }
+    }
+
     static void zip(List<Entry> results, File output, BooleanSupplier canceled) throws IOException {
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(output.toPath()))) {
             for (Entry entry : results) {
@@ -55,7 +74,14 @@ final class PdfBatch {
                 String name = entry.name().replaceFirst("(?i)\\.pdf$", "").replaceAll("[^a-zA-Z0-9._ -]", "_");
                 if (name.length() > 100) name = name.substring(0, 100);
                 zip.putNextEntry(new ZipEntry((entry.index() + 1) + "-" + name + ".pdf"));
-                Files.copy(entry.output().toPath(), zip);
+                try(var in=Files.newInputStream(entry.output().toPath())) {
+                    byte[] buffer=new byte[65536];
+                    int n;
+                    while((n=in.read(buffer))!=-1) {
+                        if(canceled.getAsBoolean()) throw new InterruptedIOException();
+                        zip.write(buffer,0,n);
+                    }
+                }
                 zip.closeEntry();
             }
         }

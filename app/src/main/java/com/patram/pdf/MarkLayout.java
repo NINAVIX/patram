@@ -7,8 +7,29 @@ import java.util.Arrays;
 record MarkLayout(float x, float baseline, float size, float width) {
     static MarkLayout fit(float w, float h, float units, float ascent, float descent,
                           float cx, float cy, float requested) {
+        return fit(w,h,units,ascent,descent,cx,cy,requested,0);
+    }
+
+    // Center and scale the unrotated object so every rotated corner stays on the page.
+    record Box(float x, float y, float scale) {}
+    static Box contain(float w,float h,float cx,float cy,float width,float height,float degrees) {
+        double radians = Math.toRadians(degrees);
+        float c = (float)Math.abs(Math.cos(radians)), s = (float)Math.abs(Math.sin(radians));
+        float rw = c*width+s*height, rh = s*width+c*height;
+        float scale = Math.min(1f, Math.min(w/rw,h/rh));
+        float dx = rw*scale/2, dy = rh*scale/2;
+        return new Box(Math.max(dx,Math.min(w-dx,cx)),Math.max(dy,Math.min(h-dy,cy)),scale);
+    }
+
+    static MarkLayout fit(float w,float h,float units,float ascent,float descent,
+                          float cx,float cy,float requested,float degrees) {
         float margin = Math.min(24, Math.min(w,h)/8);
         float size = Math.min(requested, Math.min((w-2*margin)/Math.max(units,1),h/3));
+        if (degrees != 0) {
+            Box box = contain(w,h,cx*w,(1-cy)*h,size*units,(ascent-descent)*size,degrees);
+            size *= box.scale();
+            return new MarkLayout(box.x()-size*units/2,box.y()-(ascent+descent)*size/2,size,size*units);
+        }
         float width = size*units;
         float x = Math.max(0, Math.min(w-width, cx*w-width/2));
         float y = Math.max(-descent*size, Math.min(h-ascent*size,

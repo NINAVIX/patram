@@ -43,6 +43,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
     private volatile boolean closed;
     private PdfRenderer renderer;
     private File document;
+    private String bookmarkKey;
     private int page, pageCount;
     private volatile int generation;
     // Published snapshots are never mutated after being handed to the renderer.
@@ -371,6 +372,8 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
             descriptor = null; // PdfRenderer owns the descriptor after successful construction.
             int count = renderer.getPageCount();
             if (count == 0 || closed) throw new IOException();
+            String key=PdfBookmarks.key(document);
+            String stored=getPreferences(MODE_PRIVATE).getString(key,null);
             int start = pendingViewport == null ? page : pendingViewport.getInt("anchor_page",page);
             double[] ratios = ReaderLayout.initial(count, start, index -> {
                 try (PdfRenderer.Page source = renderer.openPage(index)) {
@@ -386,7 +389,13 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                 controls();
                 Bundle viewport = pendingViewport;
                 pendingViewport = null;
-                if (viewport != null) bookmarks.addAll(ReaderLayout.bookmarks(viewport.getString("bookmarks", ""), count));
+                bookmarkKey=key;
+                bookmarks.clear();
+                if(stored!=null) bookmarks.addAll(ReaderLayout.bookmarks(stored,count));
+                else if(viewport!=null) {
+                    bookmarks.addAll(ReaderLayout.bookmarks(viewport.getString("bookmarks",""),count));
+                    if(!bookmarks.isEmpty()) saveBookmarks();
+                }
                 int savedPage = page;
                 image.post(() -> {
                     if (closed) return;
@@ -564,13 +573,49 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         } catch (RuntimeException unavailable) { toast(getString(R.string.copy_failed)); }
     }
 
+    private void saveBookmarks() {
+        getPreferences(MODE_PRIVATE).edit().putString(bookmarkKey,android.text.TextUtils.join(",",bookmarks)).apply();
+    }
+
+    private void openOutline() {
+        File file=document;
+        int count=pageCount;
+        searchWorker.execute(()->{
+            try {
+                var labels=new ArrayList<String>();
+                var targets=new ArrayList<Integer>();
+                outlineRows(PdfBookmarks.outline(file),"",count,labels,targets);
+                runOnUiThread(()->{
+                    if(closed || isFinishing() || document!=file || !ready) return;
+                    if(labels.isEmpty()) { toast(getString(R.string.reader_no_outline)); return; }
+                    new MaterialAlertDialogBuilder(this).setTitle(R.string.reader_outline)
+                            .setItems(labels.toArray(new String[0]),(dialog,index)->go(targets.get(index)))
+                            .setNegativeButton(android.R.string.cancel,null).show();
+                });
+            } catch(IOException | RuntimeException failure) {
+                runOnUiThread(()->{ if(!closed && document==file) toast(getString(R.string.reader_outline_error)); });
+            }
+        });
+    }
+
+    private static void outlineRows(java.util.List<PdfBookmarks.Entry> entries,String indent,int count,
+                                    ArrayList<String> labels,ArrayList<Integer> targets) {
+        for(var item:entries) {
+            if(item.page>=0 && item.page<count) {
+                labels.add(indent+item.title+"  ·  "+(item.page+1));
+                targets.add(item.page);
+            }
+            outlineRows(item.children,indent.length()<12?indent+"  ":indent,count,labels,targets);
+        }
+    }
+
     private void showMenu() {
         PopupMenu popup = new PopupMenu(this, menu);
         String[] labels = {getString(R.string.reader_ui_open_pdf), getString(R.string.reader_ui_find_text), getString(R.string.reader_ui_jump), getString(R.string.reader_ui_fit_width), getString(R.string.reader_ui_fullscreen),
                 dark ? getString(R.string.reader_ui_light) : getString(R.string.reader_ui_dark), getString(R.string.reader_ui_share), getString(R.string.reader_ui_save_copy), getString(R.string.reader_ui_print), getString(R.string.reader_ui_info),
                 bookmarks.contains(page) ? getString(R.string.reader_ui_remove_bookmark) : getString(R.string.reader_ui_bookmark),
                 getString(R.string.reader_ui_bookmarks, bookmarks.size()),
-                inverted ? getString(R.string.reader_ui_restore) : getString(R.string.reader_ui_invert), getString(R.string.copy_page)};
+                inverted ? getString(R.string.reader_ui_restore) : getString(R.string.reader_ui_invert), getString(R.string.copy_page),getString(R.string.reader_outline)};
         for (int i = 0; i < labels.length; i++) popup.getMenu().add(0, i, i, labels[i]).setEnabled(
                 i == 0 || i == 4 || i == 5 || ready);
         popup.setOnMenuItemClickListener(item -> {
@@ -579,16 +624,18 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                 case 10:
                     if (!bookmarks.remove(page)) bookmarks.add(page);
                     persistSession();
-                    toast(bookmarks.contains(page) ? "Page bookmarked for this session" : "Bookmark removed");
+                    saveBookmarks();
+                    toast(getString(bookmarks.contains(page)?R.string.reader_saved_page:R.string.reader_removed_page));
                     break;
                 case 11:
-                    if (bookmarks.isEmpty()) { toast("Bookmark a page to return to it during this session."); break; }
+                    if (bookmarks.isEmpty()) { toast(getString(R.string.reader_empty_marks)); break; }
                     var entries = new ArrayList<>(bookmarks);
-                    new MaterialAlertDialogBuilder(this).setTitle("Session bookmarks")
+                    new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.reader_ui_bookmarks,bookmarks.size()))
                             .setItems(entries.stream().map(i -> "Page " + (i + 1)).toArray(String[]::new),
                                     (d, i) -> go(entries.get(i)))
                             .setNegativeButton("Close", null).show();
                     break;
+                case 14: openOutline(); break;
                 case 13: copyPage(page); break;
                 case 12:
                     inverted = !inverted;

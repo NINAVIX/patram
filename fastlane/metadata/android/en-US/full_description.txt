@@ -1,12 +1,12 @@
 Patram is a lightweight PDF reader and toolkit for Android. Select documents through the system file picker, process them on your device, and export separate copies. No account or subscription is required.
 
-Read PDFs with continuous vertical scrolling, pinch zoom, full-screen controls, page navigation and text search. Resume your active reading session after backgrounding. Bookmark pages during a session, invert page colors and navigate matching pages.
+Read PDFs with continuous vertical scrolling, pinch zoom, full-screen controls, page navigation and text search. Resume your active reading session after backgrounding. Save bookmarks across sessions, follow embedded outlines, invert page colors and navigate matching pages.
 
-Organize documents by merging, splitting, extracting, removing, reordering and rotating pages. Crop with a visual selection, add drawn signatures, and position text or watermarks using interactive previews. Adjust text size and watermark opacity before saving.
+Organize documents by merging, splitting, extracting, removing, reordering and rotating pages. Crop with a visual selection, add drawn signatures, and position text or watermarks using interactive previews. Expand the preview, align marks with guides and use undo or redo before saving.
 
 Recover drafts and unsaved exports. Search for tools, manage temporary files and verify saved copies. Type text or watermarks in scripts supported by your device, including Hindi and Marathi.
 
-Other utilities include compression, images to PDF, PDF to JPG, text and basic DOCX/XLSX exports, password tools, supported form fields, grayscale conversion, metadata, bookmarks and batch processing.
+Other utilities include compression, images to PDF, PDF to JPG, text and DOCX/XLSX exports, password tools, supported form fields, grayscale conversion, metadata, bookmarks side-by-side comparison, ZIP archives and batch processing.
 
 Core PDF operations run on your device. Webpage conversion requires a network connection; external project links open in another app. Light and AMOLED dark themes are available.
 

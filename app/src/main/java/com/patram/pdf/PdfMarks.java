@@ -81,10 +81,23 @@ final class PdfMarks {
         }
     }
 
+    // PDF y increases upward, opposite Android Canvas.
+    static Matrix rotation(float degrees,float x,float y) {
+        double radians = Math.toRadians(-degrees);
+        float c = (float)Math.cos(radians), s = (float)Math.sin(radians);
+        return new Matrix(c,s,-s,c,x-c*x+s*y,y-s*x-c*y);
+    }
+
     static void writeAt(File input, List<Integer> pages, String text, float centerX, float centerY,
                         float size, float opacity, File output, BooleanSupplier canceled,
                         IntConsumer progress) throws IOException {
-        if (!Float.isFinite(centerX) || !Float.isFinite(centerY) || centerX < 0 || centerX > 1
+        writeAt(input,pages,text,centerX,centerY,size,opacity,0,output,canceled,progress);
+    }
+
+    static void writeAt(File input, List<Integer> pages, String text, float centerX, float centerY,
+                        float size, float opacity, float angle, File output, BooleanSupplier canceled,
+                        IntConsumer progress) throws IOException {
+        if (!Float.isFinite(angle) || !Float.isFinite(centerX) || !Float.isFinite(centerY) || centerX < 0 || centerX > 1
                 || centerY < 0 || centerY > 1 || !Float.isFinite(size) || size < 6 || size > 120
                 || !Float.isFinite(opacity) || opacity <= 0 || opacity > 1 || !supportsText(text))
             throw new IOException("Invalid text placement");
@@ -96,7 +109,7 @@ final class PdfMarks {
             int finished = 0;
             for (int index : pages) {
                 if (canceled.getAsBoolean()) throw new InterruptedIOException("Canceled");
-                stamp(pdf, pdf.getPage(index), text, Position.CENTER, size, graphics, new float[]{centerX,centerY}, overlay);
+                stamp(pdf, pdf.getPage(index), text, Position.CENTER, size, graphics, new float[]{centerX,centerY,angle}, overlay);
                 progress.accept(++finished);
             }
             if (canceled.getAsBoolean()) throw new InterruptedIOException("Canceled");
@@ -147,7 +160,7 @@ final class PdfMarks {
         }
         if (center != null) {
             MarkLayout layout = MarkLayout.fit(width,height,units,above,below,
-                    center[0],center[1],preferredSize);
+                    center[0],center[1],preferredSize,center[2]);
             x=layout.x();
             y=layout.baseline();
             size=layout.size();
@@ -156,6 +169,8 @@ final class PdfMarks {
                 PDPageContentStream.AppendMode.APPEND, true, true)) {
             content.saveGraphicsState();
             content.transform(coordinates);
+            if (center != null && center[2] != 0)
+                content.transform(rotation(center[2],x+units*size/2,y+(above+below)*size/2));
             content.setGraphicsStateParameters(graphics);
             content.setNonStrokingColor(0.15f, 0.15f, 0.15f);
             if (overlay == null) {

@@ -41,10 +41,28 @@ final class PdfUtilities {
         }
     }
 
-    static void sign(File sourceFile, int index, android.graphics.Bitmap signature,
-                     float left, float top, float width, float height, File output) throws IOException {
+    record Ink(int page,android.graphics.Bitmap bitmap,float[] placement) {
+        Ink { placement=placement.clone(); }
+    }
+    static void sign(File sourceFile,java.util.List<Ink> marks,File output,
+                     java.util.function.BooleanSupplier canceled,java.util.function.IntConsumer progress) throws IOException {
         try (PDDocument pdf = PdfInput.open(sourceFile)) {
-            if (!pdf.getSignatureDictionaries().isEmpty()) throw new IOException("Digitally signed PDF");
+            PdfInput.requireUnsigned(pdf);
+            int done=0;
+            for (Ink ink:marks) {
+                if (canceled.getAsBoolean()) throw new java.io.InterruptedIOException();
+                drawSignature(pdf,ink);
+                progress.accept(++done);
+            }
+            pdf.save(output);
+        }
+    }
+
+    private static void drawSignature(PDDocument pdf,Ink ink) throws IOException {
+            int index=ink.page();
+            var signature=ink.bitmap();
+            float[] p=ink.placement();
+            float left=p[0],top=p[1],width=p[2],height=p[3],angle=p[4];
             var page = pdf.getPage(index);
             var crop = page.getCropBox();
             int rotation = Math.floorMod(page.getRotation(), 360);
@@ -55,11 +73,14 @@ final class PdfUtilities {
             try (var content = new com.tom_roush.pdfbox.pdmodel.PDPageContentStream(pdf, page,
                     com.tom_roush.pdfbox.pdmodel.PDPageContentStream.AppendMode.APPEND, true, true)) {
                 content.transform(signatureCoordinates(crop, rotation));
-                content.drawImage(image, left * displayedWidth, (1 - top - height) * displayedHeight,
-                        width * displayedWidth, height * displayedHeight);
+                float w = width*displayedWidth, h = height*displayedHeight;
+                var box = MarkLayout.contain(displayedWidth,displayedHeight,(left+width/2)*displayedWidth,
+                        (1-top-height/2)*displayedHeight,w,h,angle);
+                w *= box.scale();
+                h *= box.scale();
+                if (angle != 0) content.transform(PdfMarks.rotation(angle,box.x(),box.y()));
+                content.drawImage(image,box.x()-w/2,box.y()-h/2,w,h);
             }
-            pdf.save(output);
-        }
     }
 
     static com.tom_roush.pdfbox.util.Matrix signatureCoordinates(
@@ -72,46 +93,79 @@ final class PdfUtilities {
         };
     }
 
-    static void extractImages(File sourceFile, File output, java.util.function.BooleanSupplier canceled) throws IOException {
-        try (PDDocument pdf = PdfInput.open(sourceFile);
-             ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(output.toPath()))) {
-            var seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Object, Boolean>());
-            int count = 0;
-            for (var page : pdf.getPages()) count = collectImages(page.getResources(), seen, zip, count, canceled);
-            if (count == 0) throw new IOException("No embedded images found");
-        }
+    static final class Images {
+        int exported, oversized, masks, unreadable;
+        int skipped() { return oversized + masks + unreadable; }
     }
 
-    private static int collectImages(PDResources resources, java.util.Set<Object> seen, ZipOutputStream zip,
-                                     int count, java.util.function.BooleanSupplier canceled) throws IOException {
-        if (resources == null || !seen.add(resources.getCOSObject())) return count;
+    static Images extractImages(File sourceFile, File output, java.util.function.BooleanSupplier canceled) throws IOException {
+        Images result = new Images();
+        try (PDDocument pdf = PdfInput.open(sourceFile);
+             ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(output.toPath()))) {
+            if (!pdf.getCurrentAccessPermission().canExtractContent()) throw new IOException("Restricted PDF");
+            var seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Object, Boolean>());
+            for (var page : pdf.getPages()) {
+                if (canceled.getAsBoolean()) throw new java.io.InterruptedIOException();
+                collectImages(page.getResources(), seen, zip, result, canceled);
+            }
+        }
+        return result;
+    }
+
+    private static void collectImages(PDResources resources, java.util.Set<Object> seen, ZipOutputStream zip,
+                                     Images result, java.util.function.BooleanSupplier canceled) throws IOException {
+        if (resources == null || !seen.add(resources.getCOSObject())) return;
         for (var name : resources.getXObjectNames()) {
             if (canceled.getAsBoolean()) throw new java.io.InterruptedIOException();
-            var object = resources.getXObject(name);
+            com.tom_roush.pdfbox.pdmodel.graphics.PDXObject object;
+            try { object = resources.getXObject(name); }
+            catch (IOException | RuntimeException failure) { result.unreadable++; continue; }
             if (object instanceof PDFormXObject form) {
-                count = collectImages(form.getResources(), seen, zip, count, canceled);
-            } else if (object instanceof PDImageXObject image && seen.add(image.getCOSObject())
-                    && (long) image.getWidth() * image.getHeight() <= 16_000_000L && !image.isStencil()) {
-                var bitmap = image.getImage();
-                if (bitmap == null) continue;
-                zip.putNextEntry(new ZipEntry("image-" + (++count) + ".png"));
-                if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, zip)) {
+                collectImages(form.getResources(), seen, zip, result, canceled);
+            } else if (object instanceof PDImageXObject image && seen.add(image.getCOSObject())) {
+                if (image.isStencil()) { result.masks++; continue; }
+                if ((long)image.getWidth()*image.getHeight()>16_000_000L) { result.oversized++; continue; }
+                android.graphics.Bitmap bitmap;
+                try { bitmap=image.getImage(); }
+                catch (IOException | RuntimeException failure) { result.unreadable++; continue; }
+                if (bitmap==null) { result.unreadable++; continue; }
+                zip.putNextEntry(new ZipEntry("image-" + (++result.exported) + ".png"));
+                if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, zip))
                     throw new IOException("Could not export embedded image");
-                }
                 zip.closeEntry();
             }
         }
-        return count;
     }
+
+    static boolean hasVisibleText(String value) {
+        return value.codePoints().anyMatch(c -> !Character.isWhitespace(c) && !Character.isSpaceChar(c)
+                && !Character.isISOControl(c) && Character.getType(c)!=Character.FORMAT);
+    }
+
+    record Metadata(String title, String author) {}
+    static Metadata metadata(File source) throws IOException {
+        try (PDDocument pdf = PdfInput.open(source)) {
+            PdfInput.requireUnsigned(pdf);
+            var info = pdf.getDocumentInformation();
+            return new Metadata(info.getTitle() == null ? "" : info.getTitle(),
+                    info.getAuthor() == null ? "" : info.getAuthor());
+        }
+    }
+
+    static final class NotEncrypted extends IOException {}
+    static final class OwnerRequired extends IOException {}
 
     static void write(File sourceFile, String tool, String first, String second, File output) throws IOException {
         try (PDDocument pdf = PdfInput.open(sourceFile, tool.equals("Remove password") ? first : "")) {
             if (pdf.getNumberOfPages() < 1) throw new IOException("No readable pages");
             if (tool.equals("Export text")) {
-                Files.write(output.toPath(), new PDFTextStripper().getText(pdf).getBytes(StandardCharsets.UTF_8));
+                if (!pdf.getCurrentAccessPermission().canExtractContent()) throw new IOException("Restricted PDF");
+                String text = new PDFTextStripper().getText(pdf);
+                if (!hasVisibleText(text)) throw new OfficeExports.NoSelectableText();
+                Files.write(output.toPath(), text.getBytes(StandardCharsets.UTF_8));
                 return;
             }
-            if (!pdf.getSignatureDictionaries().isEmpty()) throw new IOException("Digitally signed PDF");
+            PdfInput.requireUnsigned(pdf);
             if (tool.equals("Protect PDF")) {
                 if (first.isEmpty()) throw new IOException("Password required");
                 var policy = new StandardProtectionPolicy(first, first,
@@ -120,13 +174,13 @@ final class PdfUtilities {
                 policy.setPreferAES(true);
                 pdf.protect(policy);
             } else if (tool.equals("Remove password")) {
-                if (!pdf.isEncrypted() || !pdf.getCurrentAccessPermission().isOwnerPermission()) {
-                    throw new IOException("The owner password is required");
-                }
+                if (!pdf.isEncrypted()) throw new NotEncrypted();
+                if (!pdf.getCurrentAccessPermission().isOwnerPermission()) throw new OwnerRequired();
                 pdf.setAllSecurityToBeRemoved(true);
             } else if (tool.equals("Edit metadata")) {
-                pdf.getDocumentInformation().setTitle(first);
-                pdf.getDocumentInformation().setAuthor(second);
+                var info = pdf.getDocumentInformation();
+                if (!first.equals(info.getTitle() == null ? "" : info.getTitle())) info.setTitle(first);
+                if (!second.equals(info.getAuthor() == null ? "" : info.getAuthor())) info.setAuthor(second);
             } else if (tool.equals("Add bookmark")) {
                 int index = Integer.parseInt(second) - 1;
                 if (index < 0 || index >= pdf.getNumberOfPages()) throw new IOException("Page outside document");
@@ -147,8 +201,8 @@ final class PdfUtilities {
                 }
                 item.setDestination(pdf.getPage(index));
                 outline.openNode();
-            } else if (pdf.isEncrypted()) {
-                throw new IOException("Use an unlocked copy");
+            } else {
+                throw new IOException("Unknown tool");
             }
             pdf.save(output);
         }

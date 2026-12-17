@@ -1,0 +1,1 @@
+Light and Strong compression now show progress and explain when a PDF cannot be reduced. Try Strong directly if Light saves no space.

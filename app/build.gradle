@@ -23,8 +23,8 @@ android {
         minSdk = 26
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
         targetSdk = 36
-        versionCode = 43
-        versionName = '1.5.2'
+        versionCode = 45
+        versionName = '1.6.0'
     }
     if (signingConfigured) {
         signingConfigs {
@@ -45,9 +45,23 @@ android {
 // PDFBox uses CMS for certificate-encrypted documents. It never enrolls certificates
 // over EST. Omit that independent network client, including its permissive trust helpers.
 configurations {
+    pdfTestAssets {
+        canBeConsumed = false
+        transitive = false
+    }
     pkixSource {
         canBeConsumed = false
         transitive = false
+    }
+}
+// JVM tests use PDFBox's classpath fallback instead of Android AssetManager.
+def pdfTestResources = tasks.register('pdfTestResources', Jar) {
+    archiveFileName = 'pdf-test-resources.jar'
+    destinationDirectory = layout.buildDirectory.dir('test-libraries')
+    from({ zipTree(configurations.pdfTestAssets.singleFile) }) {
+        include 'assets/com/tom_roush/pdfbox/resources/**'
+        eachFile { path = path.substring('assets/'.length()) }
+        includeEmptyDirs = false
     }
 }
 def pdfPkix = tasks.register('pdfPkix', Jar) {
@@ -60,9 +74,12 @@ def pdfPkix = tasks.register('pdfPkix', Jar) {
     }
 }
 dependencies {
+    pdfTestAssets 'com.tom-roush:pdfbox-android:2.0.27.0@aar'
+    testRuntimeOnly files(pdfTestResources)
     testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'junit:junit:4.13.2'
+    implementation 'androidx.recyclerview:recyclerview:1.2.1'
     implementation 'com.google.android.material:material:1.13.0'
     implementation 'androidx.exifinterface:exifinterface:1.4.2'
     implementation('com.tom-roush:pdfbox-android:2.0.27.0') {

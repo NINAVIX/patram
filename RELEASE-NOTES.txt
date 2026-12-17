@@ -1,3 +1,21 @@
-Patram 1.5.2 (version code 43)
+Patram 1.6.0 (version code 45)
 
-Long-press a word directly on a PDF, adjust the selection handles and tap Copy. Text selection requires a selectable text layer.
+Editing
+• Expand the preview for crops, text, watermarks, page numbers and signature placement. Return to controls without losing edits.
+• Use guides to align marks. Twist with two fingers to snap near 45° increments, or use the slider for precise angles.
+• Enter crop edges and mark positions as percentages. Undo and redo image edits, PDF crops and page-grid changes.
+
+Reading and organization
+• Reopen the same PDF to find saved bookmarks. Use Document outline for embedded page links.
+• Compare PDFs side by side, highlight changed areas and keep a comparison report.
+• Rotate multiple PDFs, convert supported files to grayscale and create named ZIP archives.
+
+Conversion
+• Crop and rotate individual photos, control JPG resolution and quality, and choose web print layout.
+• Word export recognizes supported pictures and tables. Excel export preserves empty columns and leading-zero IDs in recognized tables.
+• Search for tools by task, including trim, outline, archive and bulk.
+
+Limits
+• Office layout recognition is approximate. Scanned text needs an existing text layer.
+• JPG rendering is capped at 12 megapixels per page. Print services can override page setup.
+• Cropping PDF pages hides content. It does not securely redact it.

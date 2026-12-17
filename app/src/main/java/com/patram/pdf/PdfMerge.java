@@ -16,7 +16,10 @@ final class PdfMerge {
                 .setTempDir(output.getParentFile());
         PDFMergerUtility merger = new PDFMergerUtility();
         merger.setDestinationFileName(output.getAbsolutePath());
-        for (File sourceFile : documents) merger.addSource(sourceFile);
+        for (File sourceFile : documents) {
+            PdfInput.requireUnsigned(sourceFile);
+            merger.addSource(sourceFile);
+        }
         merger.mergeDocuments(memory);
         try (PDDocument result = PDDocument.load(output, memory)) {
             if (result.getNumberOfPages() != expectedPages) throw new IOException("Unexpected page count");

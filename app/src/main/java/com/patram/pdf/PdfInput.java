@@ -22,6 +22,18 @@ final class PdfInput {
                 .setTempDir(file.getParentFile()));
     }
 
+    static final class SignedDocument extends IOException {}
+
+    static void requireUnsigned(PDDocument pdf) throws IOException {
+        if (!pdf.getSignatureDictionaries().isEmpty()) throw new SignedDocument();
+    }
+
+    static void requireUnsigned(File file) throws IOException {
+        try (PDDocument pdf = open(file)) {
+            requireUnsigned(pdf);
+        }
+    }
+
     static int pageCount(File file) throws IOException {
         byte[] header = new byte[1024];
         int length = 0;

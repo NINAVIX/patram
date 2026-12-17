@@ -119,7 +119,22 @@ final class PdfImages {
         };
     }
 
-    static void toPdf(List<File> images, PDRectangle paper, boolean landscape, float margin,
+    static final class CropLimit extends IOException {}
+
+    private static PDImageXObject cropped(PDDocument pdf,File input,ImageEdit edit,int exif) throws IOException {
+        var decoder=android.graphics.BitmapRegionDecoder.newInstance(input.getPath(),false);
+        if (decoder==null) throw new IOException("Invalid image");
+        try {
+            int[] b=edit.region(exif,decoder.getWidth(),decoder.getHeight());
+            if ((long)(b[2]-b[0])*(b[3]-b[1])>16_000_000L) throw new CropLimit();
+            Bitmap region=decoder.decodeRegion(new android.graphics.Rect(b[0],b[1],b[2],b[3]),null);
+            if (region==null) throw new IOException("Invalid crop");
+            try {return LosslessFactory.createFromImage(pdf,region);}
+            finally {region.recycle();}
+        } finally { decoder.recycle(); }
+    }
+
+    static void toPdf(List<File> images,List<ImageEdit> edits, PDRectangle paper, boolean landscape, float margin,
                       File output, BooleanSupplier canceled, IntConsumer progress) throws IOException {
         float width = landscape ? paper.getHeight() : paper.getWidth();
         float height = landscape ? paper.getWidth() : paper.getHeight();
@@ -128,8 +143,10 @@ final class PdfImages {
             int index = 0;
             for (File sourceFile : images) {
                 checkCanceled(canceled);
-                PDImageXObject image = originalImage(pdf, sourceFile);
-                int orientation = orientation(sourceFile);
+                ImageEdit edit=edits.get(index);
+                int exif=orientation(sourceFile);
+                PDImageXObject image=edit.cropped()?cropped(pdf,sourceFile,edit,exif):originalImage(pdf,sourceFile);
+                int orientation=edit.orientation(exif);
                 boolean sideways = orientation >= 5 && orientation <= 8;
                 int imageWidth = sideways ? image.getHeight() : image.getWidth();
                 int imageHeight = sideways ? image.getWidth() : image.getHeight();
@@ -151,7 +168,7 @@ final class PdfImages {
         }
     }
 
-    static void toJpg(File input, List<Integer> pages, File output, BooleanSupplier canceled,
+    static void toJpg(File input, List<Integer> pages, JpgOptions options, File output, BooleanSupplier canceled,
                       IntConsumer progress) throws IOException {
         try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(input, ParcelFileDescriptor.MODE_READ_ONLY);
              PdfRenderer renderer = new PdfRenderer(descriptor);
@@ -161,15 +178,13 @@ final class PdfImages {
             for (int pageNumber : pages) {
                 checkCanceled(canceled);
                 try (PdfRenderer.Page page = renderer.openPage(pageNumber)) {
-                    float scale = (float) Math.min(PRINT_SCALE,
-                            Math.sqrt(12_000_000d / ((double) page.getWidth() * page.getHeight())));
-                    Bitmap bitmap = Bitmap.createBitmap(Math.max(1, Math.round(page.getWidth() * scale)),
-                            Math.max(1, Math.round(page.getHeight() * scale)), Bitmap.Config.ARGB_8888);
+                    int[] size=options.dimensions(page.getWidth(),page.getHeight());
+                    Bitmap bitmap=Bitmap.createBitmap(size[0],size[1],Bitmap.Config.ARGB_8888);
                     try {
                         bitmap.eraseColor(Color.WHITE);
                         page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                         if (zip != null) zip.putNextEntry(new ZipEntry("page-" + (pageNumber + 1) + ".jpg"));
-                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 100, zip == null ? stream : zip)) {
+                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, options.quality(), zip == null ? stream : zip)) {
                             throw new IOException("JPEG encoding failed");
                         }
                         if (zip != null) zip.closeEntry();

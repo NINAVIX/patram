@@ -1,0 +1,27 @@
+<resources>
+    <string name="form_review">Edit text and checkboxes, then export all changes in one copy.</string>
+    <string name="form_unchanged">Change at least one field before exporting.</string>
+    <string name="form_save">Export copy</string>
+    <string name="form_title">Fill PDF form</string>
+    <string name="images_report">Images exported: %1$d\nSkipped: %2$d\n\nOver 16 megapixels: %3$d\nStencil masks: %4$d\nUnreadable objects: %5$d</string>
+    <string name="images_missing">No embedded images found. No ZIP was created.</string>
+    <string name="repair_ok">Pages rebuilt: %1$d\n\nPage count, crop bounds, rotation and page content streams matched the readable source. Check the copy visually before relying on it.</string>
+    <string name="repair_bad">Patram could not rebuild this PDF. The file may be incomplete or unreadable. Try another copy. Your original is unchanged.</string>
+    <string name="repair_locked">This PDF is encrypted. Remove the password with the owner password before repair.</string>
+    <string name="repair_pages">The page count or page dimensions are invalid. No repaired copy was offered.</string>
+    <string name="repair_verify">The rebuilt copy failed verification. No export was kept.</string>
+    <string name="export_ready">Export ready</string>
+    <string name="export_recovery">A private copy remains in Unsaved exports until you save or discard it.</string>
+    <string name="export_save">Save a copy</string>
+    <string name="export_open">Open</string>
+    <string name="export_share">Share</string>
+    <string name="export_keep">Keep for later</string>
+    <string name="export_discard">Discard export</string>
+    <string name="export_confirm">Discard the unsaved copy? Your original will stay unchanged.</string>
+    <string name="export_prepare">Preparing a temporary copy…</string>
+    <string name="export_unavailable">Unable to open or share this file. Try saving a copy or installing a compatible app.</string>
+    <string name="export_missing">This export is missing or incomplete. Try creating it again.</string>
+    <string name="export_retry">Save elsewhere</string>
+    <string name="images_failed">Image extraction failed. Check available storage or try another PDF. No incomplete ZIP was kept.</string>
+    <string name="export_options">Export options</string>
+</resources>

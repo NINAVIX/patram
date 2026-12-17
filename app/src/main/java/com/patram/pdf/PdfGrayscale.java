@@ -107,6 +107,9 @@ final class PdfGrayscale {
                     case "CS", "cs" -> {
                         if (operands.size()!=1 || !(operands.get(0) instanceof COSName name)) throw new Unsupported();
                         String space = name.getName();
+                        if(source.getResources()!=null && source.getResources().getCOSObject()
+                                .getDictionaryObject(COSName.COLORSPACE) instanceof COSDictionary spaces
+                                && spaces.getDictionaryObject(name) instanceof COSName alias) space=alias.getName();
                         if (!space.equals("DeviceRGB") && !space.equals("DeviceGray") && !space.equals("DeviceCMYK"))
                             throw new Unsupported();
                         // Selecting a color space also resets the current paint.
@@ -178,7 +181,8 @@ final class PdfGrayscale {
         if (!converted.add(stream) || image.isStencil()) return;
         COSBase cs=stream.getDictionaryObject(COSName.COLORSPACE);
         if (COSName.DEVICEGRAY.equals(cs)) return;
-        if (!COSName.DEVICERGB.equals(cs) || image.getBitsPerComponent()!=8
+        boolean cmyk=COSName.DEVICECMYK.equals(cs);
+        if ((!cmyk && !COSName.DEVICERGB.equals(cs)) || image.getBitsPerComponent()!=8
                 || image.getDecode()!=null || stream.containsKey(COSName.MASK)
                 || stream.containsKey(COSName.getPDFName("SMaskInData"))) throw new Unsupported();
         int w=image.getWidth(), h=image.getHeight();
@@ -190,16 +194,25 @@ final class PdfGrayscale {
             byte[] row=new byte[w];
             if (filter==null || COSName.FLATE_DECODE.equals(filter)) {
                 try (DataInputStream in=new DataInputStream(image.createInputStream())) {
-                    byte[] rgb=new byte[w*3];
+                    int channels=cmyk?4:3;
+                    byte[] rgb=new byte[w*channels];
                     for (int y=0;y<h;y++) {
                         check();
                         in.readFully(rgb);
-                        for (int x=0,i=0;x<w;x++,i+=3)
-                            row[x]=sample(rgb[i]&255,rgb[i+1]&255,rgb[i+2]&255);
+                        for (int x=0,i=0;x<w;x++,i+=channels) {
+                            int a=rgb[i]&255,b=rgb[i+1]&255,c=rgb[i+2]&255;
+                            if(cmyk) {
+                                int white=255-(rgb[i+3]&255);
+                                a=((255-a)*white+127)/255;
+                                b=((255-b)*white+127)/255;
+                                c=((255-c)*white+127)/255;
+                            }
+                            row[x]=sample(a,b,c);
+                        }
                         out.write(row);
                     }
                 }
-            } else if (COSName.DCT_DECODE.equals(filter) && (long)w*h<=16_000_000L) {
+            } else if (!cmyk && COSName.DCT_DECODE.equals(filter) && (long)w*h<=16_000_000L) {
                 // Android PDFBox leaves DCT bytes compressed in createInputStream().
                 Bitmap bitmap=image.getOpaqueImage();
                 if (bitmap==null) throw new Unsupported();

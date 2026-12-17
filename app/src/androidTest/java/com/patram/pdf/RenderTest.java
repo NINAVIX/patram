@@ -61,6 +61,39 @@ public class RenderTest {
         }
     }
 
+    @Test public void tiledImageAndTwoSignaturesRenderAtTheirOwnCenters() throws Exception {
+        File input=tmp.newFile("plain.pdf"),signed=tmp.newFile("signed.pdf"),tiled=tmp.newFile("tiles.pdf");
+        try(var pdf=new PDDocument()) {
+            pdf.addPage(new PDPage(new PDRectangle(300,300)));
+            pdf.save(input);
+        }
+        Bitmap ink=Bitmap.createBitmap(60,30,Bitmap.Config.ARGB_8888);
+        ink.eraseColor(Color.BLUE);
+        try {
+            PdfUtilities.sign(input,java.util.List.of(
+                    new PdfUtilities.Ink(0,ink,new float[]{.1f,.15f,.2f,.1f,30}),
+                    new PdfUtilities.Ink(0,ink,new float[]{.7f,.75f,.2f,.1f,-45})),
+                    signed,()->false,n->{});
+            Bitmap marks=render(signed);
+            try {
+                assertTrue(Color.red(marks.getPixel(60,60))<50);
+                assertTrue(Color.red(marks.getPixel(240,240))<50);
+                assertEquals(Color.WHITE,marks.getPixel(150,150));
+            } finally {marks.recycle();}
+            MarkDesign style=new MarkDesign(0,0,Color.BLACK,true,ink,"",1,0);
+            StyledStamp.write(input,Collections.singletonList(0),"",style,new float[]{.5f,.5f,16,.5f,30},
+                    tiled,()->false,n->{});
+            Bitmap tiles=render(tiled);
+            try {
+                for(int x=50;x<300;x+=100) for(int y=50;y<300;y+=100) {
+                    int color=tiles.getPixel(x,y);
+                    assertTrue(Color.blue(color)>230);
+                    assertTrue(Color.red(color)>90 && Color.red(color)<165);
+                }
+            } finally {tiles.recycle();}
+        } finally {ink.recycle();}
+    }
+
     @Test public void watermarkAppearsAtRequestedPositionOnRotatedPage() throws Exception {
         File input=tmp.newFile("blank.pdf"), output=tmp.newFile("marked.pdf");
         try(PDDocument pdf=new PDDocument()){
@@ -170,5 +203,35 @@ public class RenderTest {
             assertTrue(Color.red(after.getPixel(100,100))>180);
             assertTrue(Color.blue(after.getPixel(300,100))>180);
         } finally { before.recycle(); after.recycle(); }
+    }
+
+    @Test public void rotatedCropJpgScaleAndWordPicture() throws Exception {
+        File source=tmp.newFile("halves.jpg"), pdf=tmp.newFile("crop.pdf");
+        Bitmap photo=Bitmap.createBitmap(200,100,Bitmap.Config.ARGB_8888);
+        photo.eraseColor(Color.BLUE);
+        android.graphics.Paint red=new android.graphics.Paint();
+        red.setColor(Color.RED);
+        new android.graphics.Canvas(photo).drawRect(0,0,100,100,red);
+        try(var out=new java.io.FileOutputStream(source)) {
+            assertTrue(photo.compress(Bitmap.CompressFormat.JPEG,100,out));
+        } finally { photo.recycle(); }
+        PdfImages.toPdf(Collections.singletonList(source),
+                Collections.singletonList(new ImageEdit(1,0,0,1,.5f)),
+                new PDRectangle(100,100),false,0,pdf,()->false,n->{});
+        File jpg=tmp.newFile("page.jpg");
+        PdfImages.toJpg(pdf,Collections.singletonList(0),new JpgOptions(144,95),jpg,()->false,n->{});
+        Bitmap page=android.graphics.BitmapFactory.decodeFile(jpg.getPath());
+        try {
+            assertEquals(200,page.getWidth());
+            assertEquals(200,page.getHeight());
+            for(int y:new int[]{30,170}) assertTrue(Color.red(page.getPixel(100,y))>220 &&
+                    Color.blue(page.getPixel(100,y))<30);
+        } finally { page.recycle(); }
+        File word=tmp.newFile("photo.docx");
+        OfficeExports.convert(pdf,false,word,()->false,n->{});
+        try(var zip=new java.util.zip.ZipFile(word)) {
+            assertNotNull(zip.getEntry("word/media/image1.png"));
+            assertNotNull(zip.getEntry("word/_rels/document.xml.rels"));
+        }
     }
 }

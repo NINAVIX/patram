@@ -18,6 +18,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 
 final class PdfCompression {
+    static final class SignedPdfException extends IOException {}
+
     enum Preset {
         LIGHT(2400, 0.85f), STRONG(1600, 0.65f);
 
@@ -40,7 +42,7 @@ final class PdfCompression {
         int firstChanged = -1;
         try (PDDocument document = PdfInput.open(sourceFile)) {
             if (!document.getSignatureDictionaries().isEmpty()) {
-                throw new IOException("Signed PDF");
+                throw new SignedPdfException();
             }
             count = document.getNumberOfPages();
             Map<Object, PDImageXObject> replacements = new IdentityHashMap<>();

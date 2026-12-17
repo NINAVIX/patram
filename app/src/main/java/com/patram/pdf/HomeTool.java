@@ -51,6 +51,7 @@ enum HomeTool {
     boolean available(int pdfCount) {
         return switch (this) {
             case REPAIR, UNLOCK, IMAGES, WEB -> true;
+            case ZIP -> pdfCount >= 1;
             case COMPARE -> pdfCount == 2;
             case MERGE, BATCH -> pdfCount >= 2;
             default -> pdfCount == 1;
@@ -59,6 +60,7 @@ enum HomeTool {
 
     String requirement() {
         return switch (this) {
+            case ZIP -> "Select one or more PDFs";
             case COMPARE -> "Select exactly two PDFs";
             case MERGE, BATCH -> "Select at least two PDFs";
             default -> "Select one PDF";

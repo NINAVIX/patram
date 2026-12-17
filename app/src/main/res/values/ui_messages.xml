@@ -21,11 +21,10 @@
     <string name="web_http">This website returned HTTP %1$d.</string>
     <string name="web_ready">Web page ready</string>
     <string name="preview_failed">This page could not be previewed.</string>
-    <string name="sign_page">Page %1$d · Tap or drag to position the signature.</string>
+    <string name="sign_page">Page %1$d · Drag to move. Pinch to resize or twist with two fingers to rotate.</string>
     <string name="read_progress">Reading %1$s %2$d of %3$d…</string>
     <string name="separate_zip">Save separate PDFs in a ZIP</string>
     <string name="preview_loading_page">Loading page %1$d…</string>
-    <string name="form_checked">Checked</string>
     <string name="preview_mode">%1$s · Page %2$d</string>
     <string name="saving_verified">Saving and verifying the result…</string>
     <string name="opening_pdf">Opening PDF…</string>

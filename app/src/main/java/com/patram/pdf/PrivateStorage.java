@@ -33,6 +33,7 @@ final class PrivateStorage {
         result.scan(context.getCacheDir(), false, keep, workLimit, remove);
         result.scan(new File(context.getFilesDir(), "reader"), true, keep, readerLimit, remove);
         result.scan(new File(context.getCacheDir(), "reader"), true, keep, readerLimit, remove);
+        result.scan(new File(context.getCacheDir(), "exports"),false,keep,workLimit,remove);
         return result;
     }
 }

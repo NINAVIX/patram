@@ -1,0 +1,23 @@
+<resources>
+    <string name="archive_name">Archive name</string>
+    <string name="archive_title">Save PDFs as ZIP</string>
+    <string name="archive_create">Create ZIP</string>
+    <string name="archive_invalid">Use 1–80 characters without path separators or reserved characters.</string>
+    <string name="batch_gray">Grayscale · Keep detail</string>
+    <string name="batch_right">Rotate right 90°</string>
+    <string name="batch_left">Rotate left 90°</string>
+    <string name="batch_flip">Rotate 180°</string>
+    <string name="web_paper">Paper size</string>
+    <string name="web_orientation">Orientation</string>
+    <string name="web_portrait">Portrait</string>
+    <string name="web_landscape">Landscape</string>
+    <string name="web_margin">Margins in mm (0–50)</string>
+    <string name="web_hint">Check the print preview. Your print service may override these settings.</string>
+    <string name="web_layout">Page setup</string>
+    <string name="reader_outline">Document outline</string>
+    <string name="reader_no_outline">This PDF has no outline links to pages.</string>
+    <string name="reader_outline_error">Could not read this outline.</string>
+    <string name="reader_saved_page">Page bookmarked</string>
+    <string name="reader_removed_page">Bookmark removed</string>
+    <string name="reader_empty_marks">Choose Bookmark this page to save a place in this PDF.</string>
+</resources>

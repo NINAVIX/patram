@@ -103,7 +103,19 @@ public class DocumentTest {
 
     @Test public void noImagesMeansNoLossyRewrite() throws Exception {
         for (var preset : PdfCompression.Preset.values()) {
-            assertEquals(-1,PdfCompression.write(input,preset,output,()->false,n->{}));
+            List<Integer> pages = new ArrayList<>();
+            assertEquals(-1,PdfCompression.write(input,preset,output,()->false,pages::add));
+            assertEquals(List.of(1,2,3,4), pages);
+            assertEquals(0,output.length());
+        }
+    }
+
+    @Test public void compressionStopsAfterCancellation() {
+        for (var preset : PdfCompression.Preset.values()) {
+            List<Integer> pages = new ArrayList<>();
+            assertThrows(InterruptedIOException.class, () ->
+                    PdfCompression.write(input,preset,output,()->!pages.isEmpty(),pages::add));
+            assertEquals(List.of(1), pages);
             assertEquals(0,output.length());
         }
     }
