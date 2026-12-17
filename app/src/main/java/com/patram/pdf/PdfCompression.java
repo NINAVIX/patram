@@ -34,7 +34,7 @@ final class PdfCompression {
 
     private PdfCompression() {}
 
-    // Returns the first page with an image replacement, or -1 when there are no savings.
+    // Returns the first optimized page, or -1 when there are no savings.
     static int write(File sourceFile, Preset preset, File output, BooleanSupplier canceled,
                      IntConsumer progress) throws IOException {
         checkCanceled(canceled);
@@ -51,8 +51,12 @@ final class PdfCompression {
             for (PDPage page : document.getPages()) {
                 checkCanceled(canceled);
                 PDResources resources = page.getResources();
-                if (resources != null && optimizeResources(document, resources, preset, replacements,
-                        changedResources, canceled) && firstChanged < 0) {
+                boolean changed=false;
+                var streams=page.getContentStreams();
+                while(streams.hasNext()) changed |= pack(streams.next().getCOSObject(),changedResources,canceled);
+                if (resources != null) changed |= optimizeResources(document, resources, preset, replacements,
+                        changedResources, canceled,0);
+                if (changed && firstChanged < 0) {
                     firstChanged = index;
                 }
                 progress.accept(++index);
@@ -69,18 +73,53 @@ final class PdfCompression {
         return firstChanged;
     }
 
+    // Repack content losslessly. Bound decoded data and never rewrite a partially read stream.
+    private static boolean pack(com.tom_roush.pdfbox.cos.COSStream stream,Map<Object,Boolean> seen,
+                                BooleanSupplier canceled) throws IOException {
+        if(seen.putIfAbsent(stream,false)!=null || stream.getLength()<128 || stream.getLength()>4194304
+                || stream.containsKey(COSName.DECODE_PARMS) || stream.containsKey(COSName.F)) return false;
+        var filter=stream.getDictionaryObject(COSName.FILTER);
+        if(filter!=null && !COSName.FLATE_DECODE.equals(filter)) return false;
+        var encoded=new java.io.ByteArrayOutputStream();
+        var deflater=new java.util.zip.Deflater(9);
+        try(var input=stream.createInputStream();
+            var out=new java.util.zip.DeflaterOutputStream(encoded,deflater)) {
+            byte[] buf=new byte[32768];
+            int total=0;
+            for(int n;(n=input.read(buf))!=-1;) {
+                checkCanceled(canceled);
+                total+=n;
+                if(total>16777216 || encoded.size()>=stream.getLength()) return false;
+                out.write(buf,0,n);
+            }
+        } finally { deflater.end(); }
+        if(encoded.size()+32>=stream.getLength()) return false;
+        try(var raw=stream.createRawOutputStream()) { encoded.writeTo(raw); }
+        stream.setItem(COSName.FILTER,COSName.FLATE_DECODE);
+        return true;
+    }
+
     private static boolean optimizeResources(PDDocument document, PDResources resources, Preset preset,
                                              Map<Object, PDImageXObject> replacements,
-                                             Map<Object, Boolean> changedResources, BooleanSupplier canceled)
+                                             Map<Object, Boolean> changedResources, BooleanSupplier canceled,int depth)
             throws IOException {
+        if(depth>32) return false;
         Object key = resources.getCOSObject();
         if (changedResources.containsKey(key)) return changedResources.get(key);
+        changedResources.put(key,false);
         var names = new ArrayList<COSName>();
         resources.getXObjectNames().forEach(names::add);
         boolean changed = false;
         for (COSName name : names) {
             checkCanceled(canceled);
-            if (!resources.isImageXObject(name)) continue;
+            if (!resources.isImageXObject(name)) {
+                if(resources.getXObject(name) instanceof com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject form) {
+                    changed |= pack(form.getCOSObject(),changedResources,canceled);
+                    if(form.getResources()!=null) changed |= optimizeResources(document,form.getResources(),preset,
+                            replacements,changedResources,canceled,depth+1);
+                }
+                continue;
+            }
             if (!(resources.getXObject(name) instanceof PDImageXObject image)) continue;
             Object imageKey = image.getCOSObject();
             if (!replacements.containsKey(imageKey)) {
@@ -102,7 +141,7 @@ final class PdfCompression {
         int width = image.getWidth();
         int height = image.getHeight();
         if (width <= 0 || height <= 0 || (long) width * height > 16_000_000L
-                || stream.getLength() < 16_384 || image.isStencil()
+                || stream.getLength() < (preset==Preset.STRONG?2048:8192) || image.isStencil()
                 || stream.containsKey(COSName.MASK) || stream.containsKey(COSName.SMASK)
                 || stream.containsKey(COSName.getPDFName("SMaskInData"))
                 || stream.containsKey(COSName.getPDFName("Alternates"))
@@ -116,7 +155,10 @@ final class PdfCompression {
         try {
             resized = Bitmap.createScaledBitmap(original, Math.max(1, (int) Math.round(width * scale)),
                     Math.max(1, (int) Math.round(height * scale)), true);
-            PDImageXObject smaller = JPEGFactory.createFromImage(document, resized, preset.quality);
+            var bytes=new java.io.ByteArrayOutputStream();
+            if(!resized.compress(Bitmap.CompressFormat.JPEG,Math.round(preset.quality*100),bytes)
+                    || bytes.size()>=stream.getLength()) return null;
+            PDImageXObject smaller=JPEGFactory.createFromByteArray(document,bytes.toByteArray());
             smaller.setInterpolate(image.getInterpolate());
             return smaller.getCOSObject().getLength() < stream.getLength() ? smaller : null;
         } finally {

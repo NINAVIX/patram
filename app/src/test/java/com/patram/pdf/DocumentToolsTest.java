@@ -27,6 +27,24 @@ public class DocumentToolsTest {
         return f;
     }
 
+    @Test public void batchDistinguishesSkippedFilesAndContinues() throws Exception {
+        var input=new PdfBatch.Input("sample.pdf",document());
+        int[] current={0};
+        var result=PdfBatch.process(List.of(input,input,input,input),List.of(0,1,2,3),(file,out)->{
+            switch(current[0]++) {
+                case 0: throw new PdfCompression.SignedPdfException();
+                case 1: throw new PdfGrayscale.Unsupported();
+                case 2: return false;
+                default: Files.copy(file.toPath(),out.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    return true;
+            }
+        },tmp.getRoot(),()->false,n->{});
+        assertTrue(result.get(0).issue().contains("Signed PDF"));
+        assertTrue(result.get(1).issue().contains("grayscale"));
+        assertTrue(result.get(2).issue().contains("No smaller"));
+        assertTrue(result.get(3).output().length()>0);
+    }
+
     @Test public void batchKeepsPageRotationsAndOriginals() throws Exception {
         File input=document(), out=tmp.newFile();
         PdfBatch.rotate(input,out,90,()->false);

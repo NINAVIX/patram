@@ -237,7 +237,6 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
     }
 
     private void colors() {
-        setTheme(dark ? R.style.PatramDarkTheme : R.style.PatramTheme);
         PatramStyle style = new PatramStyle(dark);
         int ink = style.ink;
         root.setBackgroundColor(style.canvas);
@@ -649,7 +648,8 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                 case 5:
                     dark = !dark;
                     getPreferences(MODE_PRIVATE).edit().putBoolean("dark", dark).apply();
-                    colors();
+                    persistSession();
+                    recreate();
                     break;
                 case 6: share(); break;
                 case 7: saveCopy(); break;

@@ -30,10 +30,15 @@ final class PdfBatch {
                 try {
                     keep = operation.write(input.sourceFile(), output);
                     results.add(new Entry(index, input.name(), keep ? output : null,
-                            keep ? null : "Already optimized or no size savings"));
+                            keep ? null : "No smaller copy with this setting. Original unchanged."));
                 } catch (IOException | RuntimeException failure) {
                     if (canceled.getAsBoolean()) throw new InterruptedIOException();
-                    results.add(new Entry(index, input.name(), null, "Processing failed"));
+                    String reason = failure instanceof PdfCompression.SignedPdfException
+                            || failure instanceof PdfInput.SignedDocument ? "Signed PDF. Use an unsigned copy."
+                            : failure instanceof PdfGrayscale.Unsupported
+                            ? "Detail-preserving grayscale unavailable. Review this file in Grayscale PDF."
+                            : "Processing failed";
+                    results.add(new Entry(index,input.name(),null,reason));
                 } finally {
                     if (!keep) output.delete();
                 }

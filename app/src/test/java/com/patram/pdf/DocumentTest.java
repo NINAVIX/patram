@@ -101,6 +101,27 @@ public class DocumentTest {
         assertThrows(IOException.class,()->PdfInput.pageCount(output));
     }
 
+    @Test public void losslessCompressionPreservesVectorCommands() throws Exception {
+        File vector=tmp.newFile();
+        byte[] data=String.join("",java.util.Collections.nCopies(3000,"0 0 20 20 re S\n"))
+                .getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        try(var pdf=new PDDocument()) {
+            var page=new PDPage();
+            pdf.addPage(page);
+            var stream=new com.tom_roush.pdfbox.pdmodel.common.PDStream(pdf);
+            try(var out=stream.createOutputStream()) {out.write(data);}
+            page.setContents(stream);
+            pdf.save(vector);
+        }
+        for(var preset:PdfCompression.Preset.values()) {
+            assertEquals(0,PdfCompression.write(vector,preset,output,()->false,n->{}));
+            assertTrue(output.length()<vector.length());
+            try(var pdf=PdfInput.open(output);var in=pdf.getPage(0).getContents()) {
+                assertArrayEquals(data,in.readAllBytes());
+            }
+        }
+    }
+
     @Test public void noImagesMeansNoLossyRewrite() throws Exception {
         for (var preset : PdfCompression.Preset.values()) {
             List<Integer> pages = new ArrayList<>();

@@ -1,0 +1,1 @@
+Selected files remain visible below the home card. Reader theme changes refresh menus and dialogs. Compression now handles page content and nested graphics, with an optional image-only copy when Strong cannot reduce size.

@@ -10,7 +10,7 @@ Patram includes 31 PDF tools for Android 8.0 and later. No account, ads or subsc
 - Convert to JPG, Word or Excel. Rotate or grayscale multiple PDFs and export a named ZIP.
 - Documents are processed locally. Web page conversion uses the internet. See [Privacy](app/src/main/assets/privacy.txt).
 
-[What changed in 1.6.0](RELEASE-NOTES.txt) · [Tool coverage and testing](TESTING.md)
+[What changed in 1.6.2](RELEASE-NOTES.txt) · [Tool coverage and testing](TESTING.md)
 
 **Illustrated previews · Patram 1.5.2**
 

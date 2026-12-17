@@ -63,6 +63,7 @@ public final class MergeActivity extends Activity {
     private LinearLayout filenameContainer;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout rows;
+    private ScrollView homeScroll;
     private Button choose;
     private Button createPdf, finishImages;
     private android.widget.ImageButton themeButton;
@@ -378,6 +379,10 @@ public final class MergeActivity extends Activity {
         CharSequence message = status.getText();
         dark = enabled;
         getPreferences(MODE_PRIVATE).edit().putBoolean("dark", dark).apply();
+        // Preserve in-memory files and recents without layering dark and light attributes.
+        var fresh=getResources().newTheme();
+        fresh.applyStyle(dark ? R.style.PatramDarkTheme : R.style.PatramTheme,true);
+        getTheme().setTo(fresh);
         applyAppearance();
         getWindow().setStatusBarColor(PAPER);
         getWindow().setNavigationBarColor(PAPER);
@@ -395,6 +400,7 @@ public final class MergeActivity extends Activity {
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.setBackgroundColor(PAPER);
         ScrollView scroll = new ScrollView(this);
+        homeScroll=scroll;
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         root.addView(scroll, new android.widget.FrameLayout.LayoutParams(-1, -1));
@@ -562,10 +568,16 @@ public final class MergeActivity extends Activity {
             if (item.file().equals(file.staged())) {
                 managing=true;
                 render();
+                revealSelection();
                 return;
             }
         }
         importFiles(List.of(file.uri()));
+    }
+
+    private void revealSelection() {
+        var scroll=homeScroll;
+        scroll.post(()->{ if(scroll==homeScroll) scroll.scrollTo(0,0); });
     }
 
     private void clearSelectedFiles() {
@@ -594,6 +606,7 @@ public final class MergeActivity extends Activity {
             restored.clear();
             status.setText("");
             render();
+            revealSelection();
     }
 
     private void addSpaced(LinearLayout parent, View view, int height, int space) {
@@ -679,9 +692,9 @@ public final class MergeActivity extends Activity {
         setEnabled(createPdf, !busy && sources.size() < MAX_FILES);
         filenameContainer.setVisibility(canMerge && expanded ? View.VISIBLE : View.GONE);
         status.setVisibility(status.length() == 0 ? View.GONE : View.VISIBLE);
-        rows.setVisibility(!expanded || sources.isEmpty() ? View.GONE : View.VISIBLE);
+        rows.setVisibility(sources.isEmpty() ? View.GONE : View.VISIBLE);
         rows.removeAllViews();
-        if (expanded) for (int index = 0; index < sources.size(); index++) {
+        for (int index = 0; index < sources.size(); index++) {
             final int position = index;
             Source source = sources.get(index);
             LinearLayout row = new LinearLayout(this);
@@ -726,8 +739,10 @@ public final class MergeActivity extends Activity {
                 }
             });
             row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+            if(expanded) {
             addControl(row, "↑", "Move " + source.name() + " up", index > 0, () -> move(position, -1));
             addControl(row, "↓", "Move " + source.name() + " down", index + 1 < sources.size(), () -> move(position, 1));
+            }
             addControl(row, "×", "Remove " + source.name(), true, () -> {
                 Source removed = sources.remove(position);
                 worker.execute(() -> inputsOnDisk.release(removed.file()));
@@ -1991,7 +2006,10 @@ public final class MergeActivity extends Activity {
                 }
                 sources.addAll(added);
                 for (var entry:opened) home.remember(entry);
-                if (!images && !added.isEmpty()) managing=false;
+                if (!added.isEmpty()) {
+                    if(!images) managing=false;
+                    revealSelection();
+                }
                 String summary = sources.size() + " files selected.";
                 finishNotice(issues.isEmpty() ? "" : summary + "\n" + String.join("\n", issues));
             });
@@ -2364,7 +2382,10 @@ public final class MergeActivity extends Activity {
                                 configureBatchMark(inputs, index == 3);
                             } else {
                                 startBatch(inputs,(input,output)->{
-                                    if(index==4) PdfGrayscale.write(input,output,()->canceled,n->{});
+                                    if(index==4) {
+                                        PdfInput.requireUnsigned(input);
+                                        PdfGrayscale.write(input,output,()->canceled,n->{});
+                                    }
                                     else PdfBatch.rotate(input,output,index==5?90:index==6?270:180,()->canceled);
                                     return true;
                                 });
@@ -2482,7 +2503,7 @@ public final class MergeActivity extends Activity {
                     runExport("batch-" + (entry.index() + 1) + ".pdf", 1, (output, report) ->
                             Files.copy(entry.output().toPath(), output.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING));
                 }));
-            } else if ("Processing failed".equals(entry.issue())) {
+            } else if (operation!=null && "Processing failed".equals(entry.issue())) {
                 fields.addView(button("Retry this file", false, () -> {
                     dialog.dismiss();
                     processBatch(inputs, operation, java.util.Collections.singletonList(entry.index()), false);
@@ -3385,7 +3406,7 @@ public final class MergeActivity extends Activity {
             return;
         }
         boolean unchanged = reason == R.string.compression_unchanged;
-        finishWork(getString(reason));
+        finishWork(unchanged ? "" : getString(reason));
         var result = new MaterialAlertDialogBuilder(this)
                 .setTitle(unchanged ? R.string.compression_none : R.string.compression_failed)
                 .setMessage(reason).setPositiveButton(android.R.string.ok, null);
@@ -3393,12 +3414,19 @@ public final class MergeActivity extends Activity {
             result.setNeutralButton(R.string.compression_retry,
                     (dialog, which) -> compress(source, PdfCompression.Preset.STRONG));
         }
+        if(unchanged && preset==PdfCompression.Preset.STRONG) {
+            result.setNeutralButton(R.string.compact_try,(d,b)->
+                    new MaterialAlertDialogBuilder(this).setTitle(R.string.compact_try)
+                            .setMessage(R.string.compact_warning)
+                            .setNegativeButton(android.R.string.cancel,null)
+                            .setPositiveButton(R.string.compact_make,(prompt,which)->compress(source,null)).show());
+        }
         compressionDialog = result.show();
     }
 
     private void compress(Source source, PdfCompression.Preset preset) {
         dismissCompression();
-        startWork(getString(R.string.compression_busy), true, preset == PdfCompression.Preset.LIGHT
+        startWork(getString(R.string.compression_busy), true, preset==null ? R.string.compact_make : preset == PdfCompression.Preset.LIGHT
                 ? R.string.compression_light : R.string.compression_strong);
         progress.setIndeterminate(false);
         progress.setMax(source.pages());
@@ -3407,7 +3435,9 @@ public final class MergeActivity extends Activity {
             File output = null;
             try {
                 output = File.createTempFile("compressed-", ".pdf", workspaceDir);
-                int changed = PdfCompression.write(source.file(), preset, output, () -> canceled,
+                int changed = preset==null ? PdfImages.compactCopy(source.file(),output,()->canceled,
+                        page->runOnUiThread(()->progress.setProgress(page))) :
+                        PdfCompression.write(source.file(), preset, output, () -> canceled,
                         page -> runOnUiThread(() -> {
                             if (workDialog == null || canceled) return;
                             progress.setProgress(page);

@@ -201,6 +201,46 @@ final class PdfImages {
         if (canceled.getAsBoolean()) throw new InterruptedIOException("Conversion canceled");
     }
 
+    static int compactCopy(File input,File output,BooleanSupplier canceled,IntConsumer progress) throws IOException {
+        PdfInput.requireUnsigned(input);
+        int count;
+        try(var descriptor=ParcelFileDescriptor.open(input,ParcelFileDescriptor.MODE_READ_ONLY);
+            var renderer=new PdfRenderer(descriptor);
+            var pdf=new PDDocument(com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly()
+                    .setTempDir(output.getParentFile()))) {
+            count=renderer.getPageCount();
+            for(int index=0;index<count;index++) {
+                checkCanceled(canceled);
+                try(var source=renderer.openPage(index)) {
+                    int w=source.getWidth(),h=source.getHeight();
+                    float scale=Math.min(1.5f,1500f/Math.max(w,h));
+                    Bitmap image=Bitmap.createBitmap(Math.max(1,Math.round(w*scale)),
+                            Math.max(1,Math.round(h*scale)),Bitmap.Config.ARGB_8888);
+                    try {
+                        image.eraseColor(Color.WHITE);
+                        source.render(image,null,null,PdfRenderer.Page.RENDER_MODE_FOR_PRINT);
+                        var data=new java.io.ByteArrayOutputStream();
+                        if(!image.compress(Bitmap.CompressFormat.JPEG,55,data)) throw new IOException();
+                        checkCanceled(canceled);
+                        var page=new PDPage(new PDRectangle(w,h));
+                        pdf.addPage(page);
+                        try(var content=new PDPageContentStream(pdf,page)) {
+                            content.drawImage(JPEGFactory.createFromByteArray(pdf,data.toByteArray()),0,0,w,h);
+                        }
+                    } finally { image.recycle(); }
+                }
+                progress.accept(index+1);
+            }
+            checkCanceled(canceled);
+            pdf.save(output);
+        }
+        if(output.length()>=input.length()) return -1;
+        try(var check=PdfInput.open(output)) {
+            if(check.getNumberOfPages()!=count) throw new IOException();
+        }
+        return 0;
+    }
+
     static void grayscale(File input, File output, BooleanSupplier canceled, IntConsumer progress) throws IOException {
         try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(input, ParcelFileDescriptor.MODE_READ_ONLY);
              PdfRenderer renderer = new PdfRenderer(descriptor);

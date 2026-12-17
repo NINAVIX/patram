@@ -1,0 +1,1 @@
+Selected PDFs and photos stay visible after import. Improved theme switching for reader and tool menus. Compression now handles more graphics and offers optional image-only output. Batch results explain signed documents, unsupported grayscale and unchanged sizes.
