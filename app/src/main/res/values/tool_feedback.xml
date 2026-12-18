@@ -18,4 +18,6 @@
     <string name="unlock_plain">This PDF already has no password protection.</string>
     <string name="unlock_failed">Unable to read this PDF. The file may be damaged or use an unsupported encryption method.</string>
     <string name="unlock_retry">Try again</string>
+    <string name="unlock_separately">%1$s is protected. Select it separately to remove its password, then add the unlocked copy.</string>
+    <string name="unlock_too_large">%1$s is protected. Remove password supports files up to 25 MB.</string>
 </resources>

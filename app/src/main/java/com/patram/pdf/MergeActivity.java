@@ -1986,7 +1986,25 @@ public final class MergeActivity extends Activity {
                     retained = true;
                     remaining -= size;
                 } catch (InvalidPasswordException | PdfInput.EncryptedFile exception) {
-                    issues.add(name + " is encrypted. Choose an unlocked copy.");
+                    if (!images && selected.size() == 1 && sourceFile.length() <= MAX_BYTES) {
+                        retained = true;
+                        inputsOnDisk.release(directInput);
+                        directInput = sourceFile;
+                        runOnUiThread(() -> {
+                            if (isDestroyed()) return;
+                            if (canceled) {
+                                worker.execute(() -> inputsOnDisk.release(sourceFile));
+                                finishNotice("Import canceled. Your previous selection is still available.");
+                                return;
+                            }
+                            directTool = "Remove password";
+                            finishWork("");
+                            utilityDialog(directTool, sourceFile);
+                        });
+                        return;
+                    }
+                    issues.add(getString(sourceFile.length() > MAX_BYTES
+                            ? R.string.unlock_too_large : R.string.unlock_separately, name));
                 } catch (PdfInput.UnsupportedFile exception) {
                     issues.add(name + " is not a PDF. Choose a PDF file.");
                 } catch (IOException | RuntimeException exception) {

@@ -18,7 +18,7 @@ import static org.junit.Assert.*;
 
 public class RenderTest {
     @Rule public TemporaryFolder tmp = new TemporaryFolder(
-            InstrumentationRegistry.getInstrumentation().getContext().getCacheDir());
+            InstrumentationRegistry.getInstrumentation().getTargetContext().getCacheDir());
 
     @Before public void init() {
         PDFBoxResourceLoader.init(InstrumentationRegistry.getInstrumentation().getTargetContext());

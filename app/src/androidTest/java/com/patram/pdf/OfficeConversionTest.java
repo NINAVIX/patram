@@ -12,7 +12,7 @@ import static org.junit.Assert.*;
 
 public class OfficeConversionTest {
     @Rule public TemporaryFolder temp=new TemporaryFolder(
-            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getContext().getCacheDir());
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext().getCacheDir());
 
     @Before public void init() {
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(

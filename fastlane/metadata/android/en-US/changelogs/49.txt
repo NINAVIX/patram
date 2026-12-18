@@ -1,0 +1,1 @@
+Select a single protected PDF to open Remove password directly. Enter the owner password and export an unlocked copy. Compression now handles photos with fully opaque soft masks while preserving real transparency.

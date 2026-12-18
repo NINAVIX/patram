@@ -135,6 +135,32 @@ final class PdfCompression {
         return changed;
     }
 
+    // A fully opaque soft mask is redundant. Skip partial or unfamiliar masks.
+    private static boolean opaqueMask(com.tom_roush.pdfbox.cos.COSStream image, int width, int height) {
+        if (!image.containsKey(COSName.SMASK)) return true;
+        try {
+            if (!(image.getDictionaryObject(COSName.SMASK) instanceof com.tom_roush.pdfbox.cos.COSStream mask)
+                    || mask.getInt(COSName.WIDTH) != width || mask.getInt(COSName.HEIGHT) != height
+                    || mask.getInt(COSName.BITS_PER_COMPONENT) != 8
+                    || !COSName.DEVICEGRAY.equals(mask.getDictionaryObject(COSName.COLORSPACE))
+                    || mask.containsKey(COSName.DECODE) || mask.containsKey(COSName.MASK)
+                    || mask.containsKey(COSName.SMASK) || mask.containsKey(COSName.getPDFName("Matte"))) return false;
+            try (var data = mask.createInputStream()) {
+                byte[] buf = new byte[8192];
+                int remaining = width * height;
+                while (remaining > 0) {
+                    int n = data.read(buf, 0, Math.min(buf.length, remaining));
+                    if (n <= 0) return false;
+                    for (int i = 0; i < n; i++) if (buf[i] != (byte) 0xff) return false;
+                    remaining -= n;
+                }
+                return data.read() == -1;
+            }
+        } catch (IOException | RuntimeException unsupported) {
+            return false;
+        }
+    }
+
     private static PDImageXObject recompress(PDDocument document, PDImageXObject image, Preset preset)
             throws IOException {
         var stream = image.getCOSObject();
@@ -142,7 +168,7 @@ final class PdfCompression {
         int height = image.getHeight();
         if (width <= 0 || height <= 0 || (long) width * height > 16_000_000L
                 || stream.getLength() < (preset==Preset.STRONG?2048:8192) || image.isStencil()
-                || stream.containsKey(COSName.MASK) || stream.containsKey(COSName.SMASK)
+                || stream.containsKey(COSName.MASK) || !opaqueMask(stream, width, height)
                 || stream.containsKey(COSName.getPDFName("SMaskInData"))
                 || stream.containsKey(COSName.getPDFName("Alternates"))
                 || image.getBitsPerComponent() != 8 || !(image.getColorSpace() instanceof PDDeviceRGB)) {

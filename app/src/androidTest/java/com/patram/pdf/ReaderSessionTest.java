@@ -10,7 +10,7 @@ import static org.junit.Assert.*;
 public class ReaderSessionTest {
     @Test public void readerRestoresViewportAndForgetsMissingDocument() throws Exception {
         // Use the instrumentation package, isolated from the user's reader history.
-        Context context=InstrumentationRegistry.getInstrumentation().getContext();
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         File parent=new File(context.getFilesDir(),"reader");
         assertTrue(parent.isDirectory() || parent.mkdirs());
         File copy=File.createTempFile("session-", ".pdf", parent);
