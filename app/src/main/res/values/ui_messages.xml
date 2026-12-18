@@ -9,7 +9,7 @@
     <string name="copy_done">Page text copied</string>
     <string name="storage_summary">%1$s in private working files · %2$s removable</string>
     <string name="preview_original">Original</string>
-    <string name="donate_upi">Donate with UPI  ↗</string>
+    <string name="donate_upi">Copy UPI ID · %1$s</string>
     <string name="youtube_ninavi">YouTube · @ninavi ↗</string>
     <string name="resume_reading">Remember reading position</string>
     <string name="show_recent_files">Show recent files</string>

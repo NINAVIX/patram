@@ -18,7 +18,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
+
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -527,7 +527,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         text.setText(R.string.copy_loading);
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.addView(text);
-        var dialog = new MaterialAlertDialogBuilder(this)
+        var dialog = new PatramDialog(this,new PatramStyle(dark))
                 .setTitle(getString(R.string.copy_title, index + 1))
                 .setView(scroll).setNegativeButton(android.R.string.cancel, null).show();
         java.util.concurrent.atomic.AtomicBoolean canceled = new java.util.concurrent.atomic.AtomicBoolean();
@@ -587,7 +587,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                 runOnUiThread(()->{
                     if(closed || isFinishing() || document!=file || !ready) return;
                     if(labels.isEmpty()) { toast(getString(R.string.reader_no_outline)); return; }
-                    new MaterialAlertDialogBuilder(this).setTitle(R.string.reader_outline)
+                    new PatramDialog(this,new PatramStyle(dark)).setTitle(R.string.reader_outline)
                             .setItems(labels.toArray(new String[0]),(dialog,index)->go(targets.get(index)))
                             .setNegativeButton(android.R.string.cancel,null).show();
                 });
@@ -609,16 +609,15 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
     }
 
     private void showMenu() {
-        PopupMenu popup = new PopupMenu(this, menu);
+
         String[] labels = {getString(R.string.reader_ui_open_pdf), getString(R.string.reader_ui_find_text), getString(R.string.reader_ui_jump), getString(R.string.reader_ui_fit_width), getString(R.string.reader_ui_fullscreen),
                 dark ? getString(R.string.reader_ui_light) : getString(R.string.reader_ui_dark), getString(R.string.reader_ui_share), getString(R.string.reader_ui_save_copy), getString(R.string.reader_ui_print), getString(R.string.reader_ui_info),
                 bookmarks.contains(page) ? getString(R.string.reader_ui_remove_bookmark) : getString(R.string.reader_ui_bookmark),
                 getString(R.string.reader_ui_bookmarks, bookmarks.size()),
                 inverted ? getString(R.string.reader_ui_restore) : getString(R.string.reader_ui_invert), getString(R.string.copy_page),getString(R.string.reader_outline)};
-        for (int i = 0; i < labels.length; i++) popup.getMenu().add(0, i, i, labels[i]).setEnabled(
-                i == 0 || i == 4 || i == 5 || ready);
-        popup.setOnMenuItemClickListener(item -> {
-            switch (item.getItemId()) {
+        new PatramDialog(this,new PatramStyle(dark)).options(labels,
+                i->i==0 || i==4 || i==5 || ready,(dialog,index)->{
+            switch (index) {
                 case 0: pickDocument(); break;
                 case 10:
                     if (!bookmarks.remove(page)) bookmarks.add(page);
@@ -629,7 +628,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                 case 11:
                     if (bookmarks.isEmpty()) { toast(getString(R.string.reader_empty_marks)); break; }
                     var entries = new ArrayList<>(bookmarks);
-                    new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.reader_ui_bookmarks,bookmarks.size()))
+                    new PatramDialog(this,new PatramStyle(dark)).setTitle(getString(R.string.reader_ui_bookmarks,bookmarks.size()))
                             .setItems(entries.stream().map(i -> "Page " + (i + 1)).toArray(String[]::new),
                                     (d, i) -> go(entries.get(i)))
                             .setNegativeButton("Close", null).show();
@@ -654,15 +653,12 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                 case 6: share(); break;
                 case 7: saveCopy(); break;
                 case 8: print(); break;
-                case 9: new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.reader_ui_info))
+                case 9: new PatramDialog(this,new PatramStyle(dark)).setTitle(getString(R.string.reader_ui_info))
                         .setMessage(name + "\n" + pageCount + " pages\n"
                                 + String.format(Locale.getDefault(), "%.2f MB", document.length() / 1048576.0))
                         .setPositiveButton("Close", null).show(); break;
-                default: return false;
             }
-            return true;
-        });
-        popup.show();
+        }).setTitle(R.string.reader_ui_menu).setNegativeButton(android.R.string.cancel,null).show();
     }
 
     private void jump() {
@@ -671,7 +667,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         input.setText(getString(R.string.jump_number, page + 1));
         input.selectAll();
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle("Go to page · 1–" + pageCount)
+        var dialog = new PatramDialog(this,new PatramStyle(dark)).setTitle("Go to page · 1–" + pageCount)
                 .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Go", null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(-1).setOnClickListener(view -> {
             try {
@@ -690,7 +686,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         input.setSingleLine();
         input.setHint("Search selectable text");
         input.setText(lastQuery);
-        new MaterialAlertDialogBuilder(this).setTitle("Find in document").setView(input)
+        new PatramDialog(this,new PatramStyle(dark)).setTitle("Find in document").setView(input)
                 .setNegativeButton("Cancel", null).setPositiveButton("Find", (dialog, which) -> {
                     String query = input.getText().toString().trim();
                     if (SearchText.normalize(query).isEmpty()) return;
@@ -744,7 +740,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
 
     private void listMatches() {
         if (results.isEmpty()) return;
-        new MaterialAlertDialogBuilder(this).setTitle(results.size() == ReaderSearch.LIMIT
+        new PatramDialog(this,new PatramStyle(dark)).setTitle(results.size() == ReaderSearch.LIMIT
                 ? "First 200 matching pages" : "Matching pages")
                 .setItems(results.stream().map(i -> "Page " + (i + 1)).toArray(String[]::new),
                         (d, i) -> showMatch(i))

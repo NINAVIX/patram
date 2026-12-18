@@ -1,0 +1,1 @@
+Refreshed tool dialogs and reader options. Updated developer credit and added Buy Me a Coffee on Home and About. UPI support now uses only a copyable ID.

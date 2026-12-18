@@ -1,6 +1,8 @@
 <resources>
-    <string name="developer_name">NINAVI</string>
-    <string name="developer_bio">This app is vibe coded by NINAVI.</string>
+    <string name="developer_bio">This app was Vibe Coded by <b>NINAVI</b></string>
+    <string name="coffee_label">Buy me a coffee</string>
+    <string name="coffee_hint">Buy Me a Coffee · Opens the support page for NINAVI</string>
+    <string name="coffee_url" translatable="false">https://buymeacoffee.com/ninavi</string>
     <string name="project_url" translatable="false">https://github.com/NINAVIX/patram</string>
     <string name="issues_url" translatable="false">https://github.com/NINAVIX/patram/issues/new/choose</string>
     <string name="developer_url" translatable="false"></string>

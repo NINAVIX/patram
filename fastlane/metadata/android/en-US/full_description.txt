@@ -12,4 +12,4 @@ Core PDF operations run on your device. Webpage conversion requires a network co
 
 Cropping hides content outside a page boundary; it is not secure redaction. Drawn signatures are visual marks. Office exports reconstruct basic text and layout; scans need a text layer. Compression and conversions may change quality or representation. Reader save/share preserves source bytes.
 
-Optional support is available through a copyable UPI ID and QR code. Patram does not launch payments or collect a payment PIN.
+Optional support is available through a copyable UPI ID and an external Buy Me a Coffee link. Patram does not launch payments or collect a payment PIN.

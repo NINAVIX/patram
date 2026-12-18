@@ -1,0 +1,79 @@
+package com.patram.pdf;
+
+import android.content.*;
+import android.graphics.Typeface;
+import android.graphics.drawable.*;
+import android.view.*;
+import android.widget.*;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+final class PatramDialog extends MaterialAlertDialogBuilder {
+    private final PatramStyle colors;
+    private final float density;
+    private int px(int n) {return Math.round(n*density);}
+
+    PatramDialog(Context context,PatramStyle style) {
+        super(context);
+        colors=style;
+        density=context.getResources().getDisplayMetrics().density;
+        var shell=new GradientDrawable(GradientDrawable.Orientation.TL_BR,style.dark
+                ?new int[]{0xff102421,0xff090e11,0xff10131d}
+                :new int[]{0xffeafff7,0xfff8fbff,0xfff2efff});
+        shell.setCornerRadius(px(30));
+        shell.setStroke(px(1),style.dark?0xff325651:0xffc2ded7);
+        setBackground(shell);
+    }
+
+    @Override public PatramDialog setItems(CharSequence[] labels,DialogInterface.OnClickListener listener) {
+        return options(labels,i->true,listener);
+    }
+
+    PatramDialog options(CharSequence[] labels,java.util.function.IntPredicate enabled,
+                          DialogInterface.OnClickListener listener) {
+        setAdapter(new BaseAdapter(){
+            public int getCount(){return labels.length;}
+            public Object getItem(int i){return labels[i];}
+            public long getItemId(int i){return i;}
+            public boolean areAllItemsEnabled(){return false;}
+            public boolean isEnabled(int i){return enabled.test(i);}
+            public View getView(int i,View recycled,ViewGroup parent) {
+                var row=new LinearLayout(parent.getContext());
+                row.setPadding(px(16),px(3),px(16),px(3));
+                var tile=new LinearLayout(parent.getContext());
+                tile.setGravity(Gravity.CENTER_VERTICAL);
+                tile.setMinimumHeight(px(54));
+                tile.setPadding(px(14),px(10),px(14),px(10));
+                var bg=new GradientDrawable();
+                bg.setColor(colors.dark?0xff182326:0xffffffff);
+                bg.setCornerRadius(px(18));
+                bg.setStroke(px(1),colors.outline);
+                tile.setBackground(bg);
+                tile.setForeground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x335be5bd),null,bg.getConstantState().newDrawable()));
+                var stripe=new View(parent.getContext());
+                var marker=new GradientDrawable();
+                marker.setCornerRadius(px(3));
+                int[] accents=colors.dark?new int[]{0xff68f2bf,0xffb8a3ff,0xffffbb76,0xff70d7ff}
+                        :new int[]{0xff008366,0xff7251ce,0xffbf5421,0xff1872ae};
+                marker.setColor(isEnabled(i)?accents[i%4]:colors.disabled);
+                stripe.setBackground(marker);
+                tile.addView(stripe,new LinearLayout.LayoutParams(px(4),px(22)));
+                var label=new TextView(parent.getContext());
+                label.setText(labels[i]);
+                label.setTextColor(isEnabled(i)?colors.ink:colors.disabled);
+                label.setTextSize(16);
+                label.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+                label.setPadding(px(12),0,px(8),0);
+                tile.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+                var arrow=new TextView(parent.getContext());
+                arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                arrow.setText("›");
+                arrow.setTextSize(22);
+                arrow.setTextColor(colors.muted);
+                tile.addView(arrow);
+                row.addView(tile,new LinearLayout.LayoutParams(-1,-2));
+                return row;
+            }
+        },listener);
+        return this;
+    }
+}

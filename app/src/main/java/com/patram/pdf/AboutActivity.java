@@ -109,15 +109,15 @@ public final class AboutActivity extends Activity {
         profileShape.setCornerRadius(dp(20));
         developerLogo.setBackground(profileShape);
         developerLogo.setClipToOutline(true);
-        LinearLayout.LayoutParams profileLayout = new LinearLayout.LayoutParams(dp(62), dp(62));
-        profileLayout.setMarginEnd(dp(20));
+        LinearLayout.LayoutParams profileLayout = new LinearLayout.LayoutParams(dp(32), dp(32));
+        profileLayout.setMarginEnd(dp(8));
         identity.addView(developerLogo, profileLayout);
-        identity.addView(text(getString(R.string.developer_name), 18, ink, true),
-                new LinearLayout.LayoutParams(0, -2, 1));
-        developer.addView(identity, new LinearLayout.LayoutParams(-1, -2));
-        TextView bio = text(getString(R.string.developer_bio), 14, muted, false);
-        bio.setPadding(0, dp(8), 0, dp(4));
-        developer.addView(bio);
+        TextView credit=text("",14,ink,false);
+        credit.setText(getText(R.string.developer_bio));
+        credit.setAutoSizeTextTypeUniformWithConfiguration(12,15,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        if(getResources().getConfiguration().fontScale<=1.05f && getResources().getConfiguration().screenWidthDp>=360) credit.setMaxLines(1);
+        identity.addView(credit,new LinearLayout.LayoutParams(0,-2,1));
+        developer.addView(identity,new LinearLayout.LayoutParams(-1,-2));
         addLink(developer, "Website", R.string.developer_url);
 
         section("Made for your documents");
@@ -127,52 +127,17 @@ public final class AboutActivity extends Activity {
         description.setPadding(0, dp(8), 0, 0);
         values.addView(description);
 
-        if (!getString(R.string.support_upi_id).trim().isEmpty()) {
-            section("Support");
-            LinearLayout support = card();
-            GradientDrawable donationBackground = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[]{0xffffc5de, 0xffffe2b1});
-            donationBackground.setCornerRadius(dp(28));
-            support.setBackground(donationBackground);
-            support.setPadding(dp(22), dp(22), dp(22), dp(18));
-            support.addView(text("Support Patram", 22, 0xff392035, true));
-            TextView supportText = text("Help NINAVI keep building free PDF tools.", 14, 0xff664356, false);
-            supportText.setPadding(0, dp(8), 0, dp(8));
-            support.addView(supportText);
-            MaterialButton donate = new MaterialButton(this);
-            donate.setText(R.string.donate_upi);
-            donate.setAllCaps(false);
-            donate.setTextSize(16);
-            donate.setTextColor(Color.WHITE);
-            donate.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffa91856));
-            donate.setCornerRadius(dp(24));
-            donate.setIconResource(R.drawable.donate_heart);
-            donate.setIconTint(android.content.res.ColorStateList.valueOf(Color.WHITE));
-            donate.setIconPadding(dp(10));
-            donate.setOnClickListener(view -> donate());
-            support.addView(donate, new LinearLayout.LayoutParams(-1, dp(56)));
-            TextView upi = text(getString(R.string.support_upi_id) + "  ·  Tap to copy", 13, 0xff664356, false);
-            upi.setGravity(Gravity.CENTER);
-            upi.setMinHeight(dp(48));
-            upi.setOnClickListener(view -> {
-                getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
-                        android.content.ClipData.newPlainText("UPI ID", getString(R.string.support_upi_id)));
-                android.widget.Toast.makeText(this, "UPI ID copied", android.widget.Toast.LENGTH_SHORT).show();
-            });
-            support.addView(upi);
-            ImageView donationQr = new ImageView(this);
-            donationQr.setImageResource(R.drawable.donation_qr);
-            donationQr.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            donationQr.setContentDescription("Donation QR code. Scan in your UPI app.");
-            donationQr.setBackgroundColor(Color.WHITE);
-            donationQr.setPadding(dp(8), dp(8), dp(8), dp(8));
-            LinearLayout.LayoutParams qrLayout = new LinearLayout.LayoutParams(-1, dp(240));
-            qrLayout.topMargin = dp(12);
-            support.addView(donationQr, qrLayout);
-            TextView qrHint = text("Scan with your UPI app · Verify the recipient before paying", 12, 0xff664356, false);
-            qrHint.setGravity(Gravity.CENTER);
-            qrHint.setPadding(0, dp(12), 0, 0);
-            support.addView(qrHint);
+        section("Support");
+        CoffeeCard.add(content);
+        if(!getString(R.string.support_upi_id).trim().isEmpty()) {
+            var copy=new MaterialButton(this);
+            copy.setAllCaps(false);
+            copy.setIconResource(R.drawable.donate_heart);
+            copy.setText(getString(R.string.donate_upi,getString(R.string.support_upi_id)));
+            copy.setMinHeight(dp(56));
+            copy.setCornerRadius(dp(22));
+            copy.setOnClickListener(view->copyUpiId());
+            content.addView(copy,new LinearLayout.LayoutParams(-1,-2));
         }
         if (!getString(R.string.youtube_url).trim().isEmpty()
                 || !getString(R.string.community_url).trim().isEmpty()) {
@@ -201,7 +166,7 @@ public final class AboutActivity extends Activity {
         storage.addView(usage);
         action(storage, "Privacy notice", () -> showNotice("Privacy notice", "privacy.txt"));
         refreshStorage(usage, false);
-        action(storage, "Clear temporary files", () -> new MaterialAlertDialogBuilder(this)
+        action(storage, "Clear temporary files", () -> new PatramDialog(this,style)
                 .setTitle("Clear temporary files?")
                 .setMessage("Remove unused copies from earlier sessions. Originals, current work, drafts and pending exports stay on your device.")
                 .setNegativeButton("Cancel", null)
@@ -226,7 +191,7 @@ public final class AboutActivity extends Activity {
         LinearLayout app = card();
         addLink(app, "Source code on GitHub", R.string.project_url);
         action(app, "Report a problem ↗", () -> reportProblem());
-        action(app, "Open-source licenses", () -> new MaterialAlertDialogBuilder(this)
+        action(app, "Open-source licenses", () -> new PatramDialog(this,style)
                 .setTitle("Open-source licenses")
                 .setItems(new String[]{"Patram · Apache 2.0", "PDFBox Android · Apache 2.0",
                         "Bouncy Castle", "Material Components · Apache 2.0",
@@ -250,10 +215,10 @@ public final class AboutActivity extends Activity {
             java.util.Scanner scanner = new java.util.Scanner(input, StandardCharsets.UTF_8.name()).useDelimiter("\\A");
             String license = scanner.hasNext() ? scanner.next() : "";
             if (asset.endsWith(".html")) license = android.text.Html.fromHtml(license, 0).toString();
-            new MaterialAlertDialogBuilder(this).setTitle(title).setMessage(license)
+            new PatramDialog(this,style).setTitle(title).setMessage(license)
                     .setPositiveButton("Close", null).show();
         } catch (IOException exception) {
-            new MaterialAlertDialogBuilder(this).setMessage("Could not open this notice.")
+            new PatramDialog(this,style).setMessage("Could not open this notice.")
                     .setPositiveButton("Close", null).show();
         }
     }
@@ -265,20 +230,10 @@ public final class AboutActivity extends Activity {
     }
 
     private void reportProblem() {
-        new MaterialAlertDialogBuilder(this).setTitle("Report a problem")
+        new PatramDialog(this,style).setTitle("Report a problem")
                 .setMessage("Opens GitHub in your browser. You choose what to include. Reports may be public. Do not attach confidential files or passwords.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Open GitHub", (dialog, which) -> openLink(getString(R.string.issues_url))).show();
-    }
-
-    private void donate() {
-        String address = getString(R.string.support_upi_id).trim();
-        new MaterialAlertDialogBuilder(this).setTitle("Donate with UPI")
-                .setMessage("UPI ID: " + address + "\n\n"
-                        + "Copy this ID, open your preferred UPI app, and paste it into the payment-to-UPI-ID option. "
-                        + "Or scan the QR code shown on the donation card. Verify the recipient before confirming in your payment app.")
-                .setNegativeButton("Close", null)
-                .setPositiveButton("Copy UPI ID", (dialog, which) -> copyUpiId()).show();
     }
 
     private void copyUpiId() {
@@ -291,9 +246,7 @@ public final class AboutActivity extends Activity {
     private void openLink(String url) {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
             catch (android.content.ActivityNotFoundException exception) {
-                new MaterialAlertDialogBuilder(this).setMessage(url.startsWith("upi:")
-                        ? "Install a UPI payment app to donate. UPI ID: " + getString(R.string.support_upi_id)
-                        : "Install a browser to open this link.")
+                new PatramDialog(this,style).setMessage("Install a browser to open this link.")
                         .setPositiveButton("Close", null).show();
             }
     }

@@ -8,7 +8,7 @@ The upstream listing is under fastlane/metadata/android/en-US/. It includes titl
 
 ## Candidate build recipe
 
-Copy metadata/com.patram.pdf.yml from this directory into a checkout of fdroiddata. The recipe targets the v1.6.2 tag (version code 47) and the app Gradle module. No signing passwords, private key or external account are required to compile an unsigned release.
+Copy metadata/com.patram.pdf.yml from this directory into a checkout of fdroiddata. The recipe targets the v1.6.3 tag (version code 48) and the app Gradle module. No signing passwords, private key or external account are required to compile an unsigned release.
 
 Binaries and AllowedAPKSigningKeys request verification against the upstream signed APK. The listed SHA-256 fingerprint is public certificate data, not a secret key. This approach is intended to retain update compatibility with the GitHub APK, but reproducibility has NOT been verified. Do not claim signature compatibility through F-Droid until this check passes. If it fails, investigate the byte differences and build tool versions rather than removing the check without discussing the signing consequences.
 

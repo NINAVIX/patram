@@ -215,7 +215,7 @@ final class HomePanel {
         LinearLayout list=column();
         scroll.addView(list);
         panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        var dialog=new MaterialAlertDialogBuilder(context).setTitle(customize?"Customize favorites":"All tools")
+        var dialog=new PatramDialog(context,style).setTitle(customize?"Customize favorites":"All tools")
                 .setView(panel).setPositiveButton("Done",null).create();
         String[] category={"All"};
         Runnable refresh=()->{
@@ -319,7 +319,7 @@ final class HomePanel {
         Runnable pick=()->{ if(owner!=null)owner.dismiss(); select.accept(file); };
         line.setOnClickListener(v->{ if(!busy)pick.run(); });
         line.setEnabled(!busy);
-        TextView more=action("⋮",()->new MaterialAlertDialogBuilder(context).setTitle(file.name())
+        TextView more=action("⋮",()->new PatramDialog(context,style).setTitle(file.name())
                 .setItems(new String[]{"Add to selection","Remove from recents"},(dialog,i)->{
                     if (i==0) pick.run();
                     else {
@@ -348,7 +348,7 @@ final class HomePanel {
         LinearLayout list=column();
         scroll.addView(list);
         panel.addView(scroll);
-        var dialog=new MaterialAlertDialogBuilder(context).setTitle("Recent files").setView(panel)
+        var dialog=new PatramDialog(context,style).setTitle("Recent files").setView(panel)
                 .setPositiveButton("Done",null).setNeutralButton("Clear list",(d,i)->{files.clear();refreshFiles();}).create();
         for (Recent file:files) addFile(list,file,dialog);
         toggle.setOnCheckedChangeListener((v,on)->{

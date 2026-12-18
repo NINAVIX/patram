@@ -241,14 +241,14 @@ public final class MergeActivity extends Activity {
             Workspace.Item item = unsaved.get(i);
             names[i] = item.name() + " · " + android.text.format.Formatter.formatFileSize(this,item.size());
         }
-        new MaterialAlertDialogBuilder(this).setTitle("Unsaved exports · newest first")
+        new PatramDialog(this,style).setTitle("Unsaved exports · newest first")
                 .setItems(names, (dialog, index) -> {
                     exportActions(unsaved.get(index),"");
                 }).setNegativeButton("Close",null).show();
     }
 
     private void confirmClear() {
-        new MaterialAlertDialogBuilder(this).setTitle("Clear workspace?")
+        new PatramDialog(this,style).setTitle("Clear workspace?")
                 .setMessage("Remove all selected PDFs and images, editing drafts, unsaved exports and batch results from Patram? Originals and files already saved elsewhere will stay intact.")
                 .setNegativeButton("Keep working", null).setPositiveButton("Clear workspace", (d,b) -> {
                     List<File> files = new ArrayList<>();
@@ -297,7 +297,7 @@ public final class MergeActivity extends Activity {
         if (interruptedEdit == null || prompting || busy || isFinishing() || isDestroyed()) return;
         if (!interruptedEdit.matchesDraft(imageMode, sources.stream().map(Source::file).collect(java.util.stream.Collectors.toList()))) return;
         prompting = true;
-        new MaterialAlertDialogBuilder(this).setTitle("Continue editing?")
+        new PatramDialog(this,style).setTitle("Continue editing?")
                 .setMessage(interruptedEdit.get("draft") + " · " + sources.get(0).name())
                 .setCancelable(false)
                 .setNegativeButton("Discard draft", (d,b) -> {
@@ -558,6 +558,7 @@ public final class MergeActivity extends Activity {
         });
         addSpaced(content,batchHistory,48,6);
         home = new HomePanel(content,style,recents,this::launchTool,this::selectRecent);
+        CoffeeCard.add(content);
         return root;
     }
 
@@ -582,7 +583,7 @@ public final class MergeActivity extends Activity {
 
     private void clearSelectedFiles() {
         if (busy || sources.isEmpty()) return;
-        new MaterialAlertDialogBuilder(this).setTitle("Clear selection?")
+        new PatramDialog(this,style).setTitle("Clear selection?")
                 .setMessage("Remove the selected files and their editing draft. Original files and unsaved exports stay intact.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,i)->{
                     List<Source> removed=new ArrayList<>(sources);
@@ -889,7 +890,7 @@ public final class MergeActivity extends Activity {
 
     private void convertOffice(boolean workbook) {
         Source source = sources.get(0);
-        new MaterialAlertDialogBuilder(this).setTitle(workbook ? "PDF to Excel" : "PDF to Word")
+        new PatramDialog(this,style).setTitle(workbook ? "PDF to Excel" : "PDF to Word")
                 .setMessage(workbook ? R.string.excel_info : R.string.word_info)
                 .setNegativeButton("Cancel", null).setPositiveButton("Convert", (dialog, which) ->
                         runExport(workbook ? "converted.xlsx" : "converted.docx", source.pages(),
@@ -901,7 +902,7 @@ public final class MergeActivity extends Activity {
         LinearLayout panel = toolFields();
         EditText input = toolInput(panel, "HTTPS web address", "");
         panel.addView(text("Loads the page over the internet with scripting disabled. Use Android's Save as PDF option.", 13, MUTED));
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle("Web page to PDF").setView(panel)
+        var dialog = new PatramDialog(this,style).setTitle("Web page to PDF").setView(panel)
                 .setNegativeButton("Cancel", null).setPositiveButton("Open", null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
@@ -929,7 +930,7 @@ public final class MergeActivity extends Activity {
         fields.addView(text(getString(R.string.web_hint),14,INK));
         var scroll=new android.widget.ScrollView(this);
         scroll.addView(fields);
-        var dialog=new MaterialAlertDialogBuilder(this).setTitle(R.string.web_layout).setView(scroll)
+        var dialog=new PatramDialog(this,style).setTitle(R.string.web_layout).setView(scroll)
                 .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
@@ -1059,7 +1060,7 @@ public final class MergeActivity extends Activity {
         jump.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         var scroll=new ScrollView(this);
         scroll.addView(fields);
-        var dialog=new MaterialAlertDialogBuilder(this).setTitle(R.string.compare_title).setView(scroll)
+        var dialog=new PatramDialog(this,style).setTitle(R.string.compare_title).setView(scroll)
                 .setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(R.string.compare_report,(d,b)->compareReport()).create();
         int[] index={0};
@@ -1157,7 +1158,7 @@ public final class MergeActivity extends Activity {
 
     private void grayscalePdf() {
         Source source = sources.get(0);
-        new MaterialAlertDialogBuilder(this).setTitle("Grayscale copy")
+        new PatramDialog(this,style).setTitle("Grayscale copy")
                 .setMessage(R.string.gray_modes)
                 .setNegativeButton("Cancel",null)
                 .setNeutralButton("Flatten", (d,b) -> grayscaleExport(source,true))
@@ -1191,7 +1192,7 @@ public final class MergeActivity extends Activity {
                     if (unsupported) finishWork("This PDF needs a flattened copy.");
                     else finishNotice(canceled ? "Conversion canceled." : "Could not convert this PDF. Your original is intact.");
                     if (unsupported && !isFinishing()) {
-                        new MaterialAlertDialogBuilder(this).setTitle("Flatten this copy?")
+                        new PatramDialog(this,style).setTitle("Flatten this copy?")
                                 .setMessage(R.string.gray_unsupported)
                                 .setNegativeButton("Cancel", null)
                                 .setPositiveButton("Flatten", (d,b) -> grayscaleExport(source,true)).show();
@@ -1263,7 +1264,7 @@ public final class MergeActivity extends Activity {
         list.setOnItemClickListener((parent,v,index,id)->{
             var entry=entries.get(index);
             LinearLayout actions=toolFields();
-            var menu=new MaterialAlertDialogBuilder(this).setTitle(entry.title).setView(actions)
+            var menu=new PatramDialog(this,style).setTitle(entry.title).setView(actions)
                     .setNegativeButton(android.R.string.cancel,null).create();
             actions.addView(button(getString(R.string.book_edit),true,()->{
                 menu.dismiss(); bookmarkFields(source,entries,entry,refresh);
@@ -1281,14 +1282,14 @@ public final class MergeActivity extends Activity {
                 menu.dismiss(); bookmarkList(source,root,entry.children,entry.title);
             }));
             actions.addView(button(getString(R.string.book_delete),false,()->
-                    new MaterialAlertDialogBuilder(this).setMessage(R.string.book_confirm)
+                    new PatramDialog(this,style).setMessage(R.string.book_confirm)
                             .setNegativeButton(android.R.string.cancel,null)
                             .setPositiveButton(R.string.book_delete,(d,b)->{
                                 entries.remove(index); refresh.run(); menu.dismiss();
                             }).show()));
             menu.show();
         });
-        var builder=new MaterialAlertDialogBuilder(this).setTitle(title).setView(panel)
+        var builder=new PatramDialog(this,style).setTitle(title).setView(panel)
                 .setNeutralButton(R.string.book_add,null)
                 .setNegativeButton(root==entries ? android.R.string.cancel : android.R.string.ok,null);
         if (root==entries) builder.setPositiveButton(R.string.form_save,(d,b)->
@@ -1305,7 +1306,7 @@ public final class MergeActivity extends Activity {
         EditText title=toolInput(panel,getString(R.string.book_label),entry==null?"":entry.title);
         EditText page=toolInput(panel,getString(R.string.book_dest),entry==null?"1":entry.page<0?"":String.valueOf(entry.page+1));
         page.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        var dialog=new MaterialAlertDialogBuilder(this).setTitle(entry==null?R.string.book_add:R.string.book_edit)
+        var dialog=new PatramDialog(this,style).setTitle(entry==null?R.string.book_add:R.string.book_edit)
                 .setView(panel).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,null).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String name=title.getText().toString().trim();
@@ -1444,7 +1445,7 @@ public final class MergeActivity extends Activity {
         }), 48, 8);
         ScrollView signaturePanel=new ScrollView(this);
         signaturePanel.addView(fields);
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle("Sign PDF").setView(signaturePanel)
+        var dialog = new PatramDialog(this,style).setTitle("Sign PDF").setView(signaturePanel)
                 .setNegativeButton("Cancel", null).setPositiveButton("Place signature", null).create();
         if (!prior.isEmpty()) dialog.setButton(AlertDialog.BUTTON_NEUTRAL,getString(R.string.ink_finish),(d,b)->{
             retainExportDraft();
@@ -1531,7 +1532,7 @@ public final class MergeActivity extends Activity {
         }
         var scroll=new ScrollView(this);
         scroll.addView(fields);
-        var dialog=new MaterialAlertDialogBuilder(this).setTitle(crop?R.string.edit_crop:R.string.edit_position)
+        var dialog=new PatramDialog(this,style).setTitle(crop?R.string.edit_crop:R.string.edit_position)
                 .setView(scroll).setPositiveButton(R.string.grid_apply,null)
                 .setNegativeButton(android.R.string.cancel,null).create();
         dialog.show();
@@ -1709,7 +1710,7 @@ public final class MergeActivity extends Activity {
         syncHistory.run();
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle("Place signature").setView(scroll)
+        var dialog = new PatramDialog(this,style).setTitle("Place signature").setView(scroll)
                 .setNegativeButton(android.R.string.cancel,null)
                 .setNeutralButton(R.string.ink_add,(d,b)->{
                     var next=new ArrayList<>(prior);
@@ -1830,7 +1831,7 @@ public final class MergeActivity extends Activity {
                         bookmark ? "1" : metadata.author());
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle(tool).setView(scroll)
+        var dialog = new PatramDialog(this,style).setTitle(tool).setView(scroll)
                 .setNegativeButton("Cancel", null).setPositiveButton("Export", null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
@@ -1871,7 +1872,7 @@ public final class MergeActivity extends Activity {
                 : error instanceof PdfUtilities.NotEncrypted ? R.string.unlock_plain
                 : error instanceof PdfInput.SignedDocument ? R.string.work_signed : R.string.unlock_failed;
         finishWork(getString(reason));
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle("Remove password").setMessage(reason);
+        var dialog = new PatramDialog(this,style).setTitle("Remove password").setMessage(reason);
         if (reason == R.string.unlock_wrong || reason == R.string.unlock_permission) {
             dialog.setNegativeButton(android.R.string.cancel,null)
                     .setPositiveButton(R.string.unlock_retry,(d,b) -> retry.run());
@@ -2026,7 +2027,7 @@ public final class MergeActivity extends Activity {
         try {
             board=new PageBoard(mode,count,merge ? "" : reset ? "all" : range.getText().toString());
         } catch (IllegalArgumentException invalid) {
-            new MaterialAlertDialogBuilder(this).setMessage(R.string.grid_reset)
+            new PatramDialog(this,style).setMessage(R.string.grid_reset)
                     .setNegativeButton(android.R.string.cancel,null)
                     .setPositiveButton(R.string.grid_reset_yes,(d,b)->showPageGrid(mode,range,separate,true)).show();
             return;
@@ -2117,7 +2118,7 @@ public final class MergeActivity extends Activity {
         EditText target=toolInput(panel,getString(R.string.grid_move),String.valueOf(from+1));
         target.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         target.selectAll();
-        var builder=new MaterialAlertDialogBuilder(this).setTitle(name).setView(panel)
+        var builder=new PatramDialog(this,style).setTitle(name).setView(panel)
                 .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.grid_apply,null);
         if (board.mode==PageBoard.Mode.ORGANIZE) {
             builder.setNeutralButton(board.marked(id) ? R.string.grid_skip : R.string.grid_restore,
@@ -2165,7 +2166,7 @@ public final class MergeActivity extends Activity {
             enlarged.angle(degrees[0]);
             enlarged.setMinimumHeight(getResources().getDisplayMetrics().heightPixels / 2);
             enlarged.setContentDescription("Enlarged page " + (current[0] + 1));
-            new MaterialAlertDialogBuilder(this).setTitle("Page " + (current[0] + 1))
+            new PatramDialog(this,style).setTitle("Page " + (current[0] + 1))
                     .setView(enlarged).setPositiveButton("Close", null).show();
         }));
         Runnable showPage = () -> {
@@ -2227,7 +2228,7 @@ public final class MergeActivity extends Activity {
             angle.setAdapter(options);
             fields.addView(angle);
         }
-        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+        AlertDialog dialog = new PatramDialog(this,style)
                 .setTitle(remove || extract ? tool : tool + " PDF").setView(scroll)
                 .setNegativeButton("Cancel", null).setPositiveButton("Export", null).create();
         if (restoring != null) {
@@ -2331,7 +2332,7 @@ public final class MergeActivity extends Activity {
 
     private void chooseCompression() {
         Source source = sources.get(0);
-        new MaterialAlertDialogBuilder(this)
+        new PatramDialog(this,style)
                 .setTitle(R.string.compression_title)
                 .setItems(new String[]{getString(R.string.compression_light), getString(R.string.compression_strong)}, (dialog, index) ->
                         compress(source, PdfCompression.Preset.values()[index]))
@@ -2342,7 +2343,7 @@ public final class MergeActivity extends Activity {
         if (!isDestroyed() && !isFinishing()) {
             status.setText(message);
             status.setVisibility(View.VISIBLE);
-            new MaterialAlertDialogBuilder(this).setMessage(message)
+            new PatramDialog(this,style).setMessage(message)
                     .setPositiveButton(android.R.string.ok,null).show();
         }
     }
@@ -2350,7 +2351,7 @@ public final class MergeActivity extends Activity {
     private void nameArchive(List<PdfBatch.Entry> files,String initial) {
         var fields=toolFields();
         var name=toolInput(fields,getString(R.string.archive_name),initial);
-        var dialog=new MaterialAlertDialogBuilder(this).setTitle(R.string.archive_title)
+        var dialog=new PatramDialog(this,style).setTitle(R.string.archive_title)
                 .setView(fields).setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(R.string.archive_create,null).create();
         dialog.show();
@@ -2368,7 +2369,7 @@ public final class MergeActivity extends Activity {
             showStatusMessage("Select at least two PDFs, then open batch tools.");
             return;
         }
-        new MaterialAlertDialogBuilder(this).setTitle("Batch tools")
+        new PatramDialog(this,style).setTitle("Batch tools")
                 .setItems(new String[]{"Compress · Light", "Compress · Strong", "Number all pages", "Watermark all pages",
                         getString(R.string.batch_gray),getString(R.string.batch_right),getString(R.string.batch_left),getString(R.string.batch_flip)},
                         (dialog, index) -> {
@@ -2396,7 +2397,7 @@ public final class MergeActivity extends Activity {
     private void configureBatchMark(List<PdfBatch.Input> inputs, boolean watermark) {
         LinearLayout fields = toolFields();
         EditText value = toolInput(fields, watermark ? "Watermark text" : "Starting number per PDF", watermark ? "" : "1");
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle(watermark ? "Batch watermark" : "Batch page numbers")
+        var dialog = new PatramDialog(this,style).setTitle(watermark ? "Batch watermark" : "Batch page numbers")
                 .setView(fields).setNegativeButton("Cancel", null).setPositiveButton("Run batch", null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
@@ -2436,7 +2437,7 @@ public final class MergeActivity extends Activity {
                               boolean fresh) {
         if (busy) return;
         if (fresh && !batchResults.isEmpty()) {
-            new MaterialAlertDialogBuilder(this).setTitle("Replace last batch?")
+            new PatramDialog(this,style).setTitle("Replace last batch?")
                     .setMessage("This removes previous batch results. Save them first in Last batch results if you need them.")
                     .setNegativeButton("Keep batch",null)
                     .setPositiveButton("Replace", (d,b) -> {
@@ -2490,7 +2491,7 @@ public final class MergeActivity extends Activity {
         LinearLayout fields = toolFields();
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle("Batch results").setView(scroll)
+        var dialog = new PatramDialog(this,style).setTitle("Batch results").setView(scroll)
                 .setNegativeButton("Close", null).create();
         List<PdfBatch.Entry> snapshot = new ArrayList<>(batchResults);
         int successes = 0;
@@ -2561,7 +2562,7 @@ public final class MergeActivity extends Activity {
         }));
         ScrollView scroll=new ScrollView(this);
         scroll.addView(fields);
-        var dialog=new MaterialAlertDialogBuilder(this).setTitle(source.name()).setView(scroll)
+        var dialog=new PatramDialog(this,style).setTitle(source.name()).setView(scroll)
                 .setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(R.string.grid_apply,(d,b)->apply.accept(edit[0])).create();
         dialog.setOnDismissListener(d->{preview.release();current[0]=null;});
@@ -2626,7 +2627,7 @@ public final class MergeActivity extends Activity {
         }
         ScrollView review=new ScrollView(this);
         review.addView(fields);
-        AlertDialog layout = new MaterialAlertDialogBuilder(this).setTitle("Images to PDF").setView(review)
+        AlertDialog layout = new PatramDialog(this,style).setTitle("Images to PDF").setView(review)
                 .setNegativeButton("Cancel", null).setPositiveButton("Create PDF", (dialog, button) -> {
                     var size = paper.getSelectedItemPosition() == 0
                             ? com.tom_roush.pdfbox.pdmodel.common.PDRectangle.A4
@@ -2658,13 +2659,21 @@ public final class MergeActivity extends Activity {
     }
 
     private android.widget.Spinner toolChoice(LinearLayout fields, String label, String... values) {
-        TextView caption = text(label, 14, INK);
+        TextView caption = text(label+"  ▾", 14, GREEN);
+        caption.setPadding(dp(4),dp(10),0,dp(6));
         fields.addView(caption);
         android.widget.Spinner picker = new android.widget.Spinner(this);
         picker.setId(View.generateViewId());
         caption.setLabelFor(picker.getId());
         picker.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, values));
-        picker.setMinimumHeight(dp(48));
+        picker.setMinimumHeight(dp(54));
+        picker.setPadding(dp(14),dp(4),dp(10),dp(4));
+        var field=background(surface,18);
+        field.setStroke(dp(1),style.outline);
+        picker.setBackground(field);
+        var dropdown=background(surface,20);
+        dropdown.setStroke(dp(1),style.outline);
+        picker.setPopupBackgroundDrawable(dropdown);
         fields.addView(picker, new LinearLayout.LayoutParams(-1,-2));
         return picker;
     }
@@ -2673,6 +2682,7 @@ public final class MergeActivity extends Activity {
         TextInputLayout wrapper = new TextInputLayout(this);
         wrapper.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
         wrapper.setBoxCornerRadii(dp(16), dp(16), dp(16), dp(16));
+        wrapper.setBoxBackgroundColor(surface);
         wrapper.setHint(label);
         EditText input = new TextInputEditText(wrapper.getContext());
         input.setSingleLine();
@@ -2699,7 +2709,7 @@ public final class MergeActivity extends Activity {
             if (count > 1) choices.add("Even");
             if (reverse && count > 1) choices.add("Reverse");
             choices.add("Clear");
-            new MaterialAlertDialogBuilder(this).setTitle("Select pages")
+            new PatramDialog(this,style).setTitle("Select pages")
                     .setItems(choices.toArray(new String[0]), (d, i) -> {
                         String choice = choices.get(i);
                         range.setText(switch (choice) {
@@ -2715,7 +2725,7 @@ public final class MergeActivity extends Activity {
         LinearLayout fields = toolFields();
         EditText size = toolInput(fields, "Pages per PDF", "1");
         size.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle("Split at regular intervals")
+        var dialog = new PatramDialog(this,style).setTitle("Split at regular intervals")
                 .setView(fields).setPositiveButton("Apply", null).setNegativeButton("Cancel", null).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
@@ -2749,7 +2759,7 @@ public final class MergeActivity extends Activity {
         String[] ratios=CropPlan.LABELS.clone();
         ratios[0]=getString(R.string.crop_free);
         Button aspect=button(getString(R.string.crop_aspect),false,()->
-                new MaterialAlertDialogBuilder(this).setTitle(R.string.crop_aspect)
+                new PatramDialog(this,style).setTitle(R.string.crop_aspect)
                         .setItems(ratios,(d,i)->selection.preset(i)).show());
         fields.addView(aspect);
         Button reset=button(getString(R.string.crop_reset),false,selection::reset);
@@ -2785,7 +2795,7 @@ public final class MergeActivity extends Activity {
         fields.addView(text(getString(R.string.crop_help), 12, MUTED));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
-        AlertDialog dialog = new MaterialAlertDialogBuilder(this).setTitle("Crop PDF")
+        AlertDialog dialog = new PatramDialog(this,style).setTitle("Crop PDF")
                 .setView(scroll).setNegativeButton("Cancel", null).setPositiveButton("Export crop", null).create();
         if (restoring != null) {
             range.setText(restoring.get("draftRange"));
@@ -2896,7 +2906,7 @@ public final class MergeActivity extends Activity {
         }
         ScrollView scroll=new ScrollView(this);
         scroll.addView(panel);
-        var dialog=new MaterialAlertDialogBuilder(this).setTitle(R.string.form_title).setView(scroll)
+        var dialog=new PatramDialog(this,style).setTitle(R.string.form_title).setView(scroll)
                 .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.form_save,null).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
             List<PdfEdits.Field> changes=new ArrayList<>();
@@ -2920,7 +2930,7 @@ public final class MergeActivity extends Activity {
     private record WatermarkImage(File file,Bitmap bitmap) {}
 
     private void chooseWatermark() {
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.mark_type)
+        new PatramDialog(this,style).setTitle(R.string.mark_type)
                 .setItems(new String[]{getString(R.string.mark_text),getString(R.string.mark_image)},(d,index)->{
                     if (index==0) chooseMarks("Watermark PDF");
                     else {
@@ -3004,7 +3014,7 @@ public final class MergeActivity extends Activity {
                 "Bottom center", "Bottom left", "Bottom right", "Center", "Top left", "Top center", "Top right");
         android.widget.Spinner opacity = watermark ? toolChoice(fields, "Opacity", "25%", "50%", "75%", "100%") : null;
         if (watermark) position.setSelection(3);
-        AlertDialog dialog = new MaterialAlertDialogBuilder(this).setTitle(tool).setView(scroll)
+        AlertDialog dialog = new PatramDialog(this,style).setTitle(tool).setView(scroll)
                 .setNegativeButton("Cancel", null).setPositiveButton(jpg ? "Export" : getString(R.string.mark_next), null).create();
         if (restoring != null) {
             range.setText(restoring.get("draftRange"));
@@ -3167,7 +3177,7 @@ public final class MergeActivity extends Activity {
                 Math.min(dp(360), getResources().getDisplayMetrics().heightPixels/3)));
         ScrollView scroll = new ScrollView(this); scroll.addView(fields);
         expandPreview(fields,previewView);
-        AlertDialog dialog = new MaterialAlertDialogBuilder(this).setTitle(design.numbering()?getString(R.string.mark_numbering):watermark ? "Adjust watermark" : "Adjust text")
+        AlertDialog dialog = new PatramDialog(this,style).setTitle(design.numbering()?getString(R.string.mark_numbering):watermark ? "Adjust watermark" : "Adjust text")
                 .setView(scroll).setNegativeButton("Cancel", null).setPositiveButton("Review PDF", null).create();
         track(dialog,w -> {
             w.put("draft",design.numbering()?"Adjust numbers":watermark ? "Adjust watermark" : "Adjust text");
@@ -3316,7 +3326,7 @@ public final class MergeActivity extends Activity {
                     image.setAdjustViewBounds(true);
                     image.setScaleType(ImageView.ScaleType.FIT_CENTER);
                     image.setContentDescription("PDF placement preview, page " + (page + 1));
-                    AlertDialog review = new MaterialAlertDialogBuilder(this).setTitle("Review · Page " + (page + 1))
+                    AlertDialog review = new PatramDialog(this,style).setTitle("Review · Page " + (page + 1))
                             .setView(image).setNegativeButton("Keep for later", null)
                             .setPositiveButton(R.string.export_options, (dialog, which) -> exportActions(exportQueue.pending(),"")).create();
                     if (draft!=null) {
@@ -3407,7 +3417,7 @@ public final class MergeActivity extends Activity {
         }
         boolean unchanged = reason == R.string.compression_unchanged;
         finishWork(unchanged ? "" : getString(reason));
-        var result = new MaterialAlertDialogBuilder(this)
+        var result = new PatramDialog(this,style)
                 .setTitle(unchanged ? R.string.compression_none : R.string.compression_failed)
                 .setMessage(reason).setPositiveButton(android.R.string.ok, null);
         if (unchanged && preset == PdfCompression.Preset.LIGHT) {
@@ -3416,7 +3426,7 @@ public final class MergeActivity extends Activity {
         }
         if(unchanged && preset==PdfCompression.Preset.STRONG) {
             result.setNeutralButton(R.string.compact_try,(d,b)->
-                    new MaterialAlertDialogBuilder(this).setTitle(R.string.compact_try)
+                    new PatramDialog(this,style).setTitle(R.string.compact_try)
                             .setMessage(R.string.compact_warning)
                             .setNegativeButton(android.R.string.cancel,null)
                             .setPositiveButton(R.string.compact_make,(prompt,which)->compress(source,null)).show());
@@ -3508,7 +3518,7 @@ public final class MergeActivity extends Activity {
         }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(panel);
-        new MaterialAlertDialogBuilder(this).setTitle(compressed ? "Compression result" : mode).setView(scroll)
+        new PatramDialog(this,style).setTitle(compressed ? "Compression result" : mode).setView(scroll)
                 .setNegativeButton("Keep for later", null)
                 .setNeutralButton(R.string.export_options,(d,b)->exportActions(exportQueue.pending(),""))
                 .setPositiveButton("Save PDF", (dialog, button) -> openSavePicker()).show();
@@ -3538,7 +3548,7 @@ public final class MergeActivity extends Activity {
         panel.addView(text(getString(R.string.export_recovery),13,MUTED));
         ScrollView scroll=new ScrollView(this);
         scroll.addView(panel);
-        var dialog=new MaterialAlertDialogBuilder(this).setTitle(R.string.export_ready).setView(scroll)
+        var dialog=new PatramDialog(this,style).setTitle(R.string.export_ready).setView(scroll)
                 .setNegativeButton(R.string.export_keep,null).create();
         addSpaced(panel,button(getString(R.string.export_save),true,()->{
             dialog.dismiss();
@@ -3552,7 +3562,7 @@ public final class MergeActivity extends Activity {
             }),48,6);
         }
         addSpaced(panel,button(getString(R.string.export_discard),false,()->
-                new MaterialAlertDialogBuilder(this).setMessage(R.string.export_confirm)
+                new PatramDialog(this,style).setMessage(R.string.export_confirm)
                         .setNegativeButton(android.R.string.cancel,null)
                         .setPositiveButton(R.string.export_discard,(d,b)->{
                             dialog.dismiss();
@@ -3669,7 +3679,7 @@ public final class MergeActivity extends Activity {
                     removeOutput(output);
                     finishWork("Saved " + label);
                     String mime = ExportFile.mime(item.name());
-                    new MaterialAlertDialogBuilder(this).setTitle("File saved")
+                    new PatramDialog(this,style).setTitle("File saved")
                             .setMessage(label + " · " + android.text.format.Formatter.formatFileSize(this, item.size()))
                             .setNegativeButton("Done", null)
                             .setNeutralButton("Share", (d,b) -> useExport(destination, mime, true))
@@ -3684,7 +3694,7 @@ public final class MergeActivity extends Activity {
     private void saveProblem(String message) {
         if (isDestroyed() || isFinishing()) return;
         finishWork("Recovery copy kept in Unsaved exports.");
-        new MaterialAlertDialogBuilder(this).setTitle("Export kept")
+        new PatramDialog(this,style).setTitle("Export kept")
                 .setMessage(message + "\n\nYour result is in Unsaved exports.")
                 .setNegativeButton("Keep for later", null)
                 .setNeutralButton(R.string.export_options,(d,b)->exportActions(exportQueue.pending(),""))
@@ -3727,7 +3737,7 @@ public final class MergeActivity extends Activity {
         progress.setIndeterminate(true);
         LinearLayout panel = toolFields();
         panel.addView(progress);
-        var builder = new MaterialAlertDialogBuilder(this).setMessage(message)
+        var builder = new PatramDialog(this,style).setMessage(message)
                 .setView(panel).setCancelable(false);
         if (title != 0) builder.setTitle(title);
         if (canCancel) builder.setNegativeButton(android.R.string.cancel,null);
@@ -3755,7 +3765,7 @@ public final class MergeActivity extends Activity {
         boolean stopped = canceled;
         finishWork(message);
         if (message.isEmpty()) return;
-        new MaterialAlertDialogBuilder(this)
+        new PatramDialog(this,style)
                 .setTitle(stopped ? R.string.work_stopped : R.string.work_notice)
                 .setMessage(stopped ? getString(R.string.work_canceled) : message)
                 .setPositiveButton(android.R.string.ok,null).show();
