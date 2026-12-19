@@ -1,0 +1,1 @@
+PDF previews now use the full screen. Tap a page in the reader to bring controls back. PDF and image selections are handled separately so a protected PDF can prompt for its owner password after Images to PDF. Canceling an empty image selection returns to the PDF workspace.

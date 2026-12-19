@@ -13,7 +13,16 @@ final class PatramDialog extends MaterialAlertDialogBuilder {
     private int px(int n) {return Math.round(n*density);}
 
     PatramDialog(Context context,PatramStyle style) {
-        super(context);
+        this(context, style, 0);
+    }
+
+    static PatramDialog preview(Context context, PatramStyle style) {
+        return new PatramDialog(context, style, R.style.PatramPreviewWindow);
+    }
+
+    private PatramDialog(Context context, PatramStyle style, int theme) {
+        super(context, theme);
+        fullscreen = theme == R.style.PatramPreviewWindow;
         colors=style;
         density=context.getResources().getDisplayMetrics().density;
         var shell=new GradientDrawable(GradientDrawable.Orientation.TL_BR,style.dark
@@ -22,6 +31,48 @@ final class PatramDialog extends MaterialAlertDialogBuilder {
         shell.setCornerRadius(px(30));
         shell.setStroke(px(1),style.dark?0xff325651:0xffc2ded7);
         setBackground(shell);
+        if (fullscreen) configurePreview();
+    }
+
+    private final boolean fullscreen;
+
+    private void configurePreview() {
+
+        setBackground(new ColorDrawable(colors.canvas));
+        setBackgroundInsetStart(0);
+        setBackgroundInsetEnd(0);
+        setBackgroundInsetTop(0);
+        setBackgroundInsetBottom(0);
+    }
+
+    @Override public androidx.appcompat.app.AlertDialog create() {
+        var dialog = super.create();
+        if (fullscreen) {
+            dialog.setCanceledOnTouchOutside(false);
+            dialog.setOnShowListener(ignored -> fillWindow(dialog));
+        }
+        return dialog;
+    }
+
+    static void fillWindow(android.app.Dialog dialog) {
+        Window window = dialog.getWindow();
+        if (window == null) return;
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        if (dialog instanceof androidx.appcompat.app.AlertDialog) {
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false);
+            var content = window.findViewById(android.R.id.content);
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content, (view, insets) -> {
+                var safe = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+                        | androidx.core.view.WindowInsetsCompat.Type.ime());
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                return insets;
+            });
+            androidx.core.view.ViewCompat.requestApplyInsets(content);
+        }
+        var controller = androidx.core.view.WindowCompat.getInsetsController(window, window.getDecorView());
+        controller.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat
+                .BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());
     }
 
     @Override public PatramDialog setItems(CharSequence[] labels,DialogInterface.OnClickListener listener) {

@@ -50,7 +50,8 @@ final class DocumentAccess {
         } else {
             action.setDataAndType(uri, mime);
             if ("application/pdf".equals(mime))
-                action.setClass(context, ReaderActivity.class).putExtra("dark", dark);
+                action.setClass(context, ReaderActivity.class).putExtra("dark", dark)
+                        .putExtra(ReaderActivity.EXTRA_FULLSCREEN, true);
         }
         action.setClipData(ClipData.newRawUri("Export", uri));
         action.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);

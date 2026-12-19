@@ -39,7 +39,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MergeActivity extends Activity {
-    private static final int PICK = 1;
+    static final int PICK_PDF = 1;
+    static final int PICK_IMAGES = 4;
     private static final int SAVE = 2;
     private static final int PICK_PASSWORD_OR_REPAIR = 3;
     private String directTool;
@@ -788,7 +789,7 @@ public final class MergeActivity extends Activity {
         if (imageMode) picker.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/jpeg", "image/png"});
         picker.addCategory(Intent.CATEGORY_OPENABLE);
         picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        startActivityForResult(picker, PICK);
+        startActivityForResult(picker, imageMode ? PICK_IMAGES : PICK_PDF);
     }
 
     private void pickUtilityFile(String tool) {
@@ -1026,7 +1027,7 @@ public final class MergeActivity extends Activity {
             web.destroy();
         });
         dialog.show();
-        dialog.getWindow().setLayout(-1, -1);
+        PatramDialog.fillWindow(dialog);
         web.loadUrl(url);
     }
 
@@ -1039,7 +1040,7 @@ public final class MergeActivity extends Activity {
         fields.addView(state);
         LinearLayout labels=new LinearLayout(this),panes=new LinearLayout(this);
         fields.addView(labels);
-        fields.addView(panes);
+        previewArea(fields, panes);
         ImageView[] views={new ImageView(this),new ImageView(this)};
         for(int i=0;i<2;i++) {
             String name=(i==0?left:right).name();
@@ -1048,7 +1049,7 @@ public final class MergeActivity extends Activity {
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
             labels.addView(title,new LinearLayout.LayoutParams(0,-2,1));
             views[i].setContentDescription(name);
-            var params=new LinearLayout.LayoutParams(0,getResources().getDisplayMetrics().heightPixels*2/5,1);
+            var params=new LinearLayout.LayoutParams(0,-1,1);
             params.setMargins(dp(2),dp(6),dp(2),dp(6));
             panes.addView(views[i],params);
         }
@@ -1060,7 +1061,7 @@ public final class MergeActivity extends Activity {
         jump.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         var scroll=new ScrollView(this);
         scroll.addView(fields);
-        var dialog=new PatramDialog(this,style).setTitle(R.string.compare_title).setView(scroll)
+        var dialog=PatramDialog.preview(this, style).setTitle(R.string.compare_title).setView(scroll)
                 .setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(R.string.compare_report,(d,b)->compareReport()).create();
         int[] index={0};
@@ -1220,6 +1221,7 @@ public final class MergeActivity extends Activity {
                     finishWork("");
                     startActivity(new Intent(this, ReaderActivity.class).setDataAndType(uri, "application/pdf")
                             .putExtra("display_name", source.name()).putExtra("dark", dark)
+                            .putExtra(ReaderActivity.EXTRA_FULLSCREEN, true)
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
                 });
             } catch (IOException | RuntimeException failure) {
@@ -1419,7 +1421,7 @@ public final class MergeActivity extends Activity {
             @Override public boolean performClick() { super.performClick(); return true; }
         };
         pad.setContentDescription("Signature drawing area");
-        fields.addView(pad, new LinearLayout.LayoutParams(-1, dp(150)));
+        previewArea(fields, pad);
         LinearLayout strokeBar=new LinearLayout(this);
         strokeBar.addView(undoStroke,new LinearLayout.LayoutParams(0,-2,1));
         strokeBar.addView(redoStroke,new LinearLayout.LayoutParams(0,-2,1));
@@ -1445,7 +1447,7 @@ public final class MergeActivity extends Activity {
         }), 48, 8);
         ScrollView signaturePanel=new ScrollView(this);
         signaturePanel.addView(fields);
-        var dialog = new PatramDialog(this,style).setTitle("Sign PDF").setView(signaturePanel)
+        var dialog = PatramDialog.preview(this, style).setTitle("Sign PDF").setView(signaturePanel)
                 .setNegativeButton("Cancel", null).setPositiveButton("Place signature", null).create();
         if (!prior.isEmpty()) dialog.setButton(AlertDialog.BUTTON_NEUTRAL,getString(R.string.ink_finish),(d,b)->{
             retainExportDraft();
@@ -1555,6 +1557,23 @@ public final class MergeActivity extends Activity {
         });
     }
 
+    // Size against the actual scroll viewport, after the title and action bar
+    // have been measured. Recalculate on rotation, split screen and IME resize.
+    private void previewArea(LinearLayout fields, View canvas) {
+        fields.addView(canvas, new LinearLayout.LayoutParams(-1, dp(160)));
+        fields.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+            if (canvas.getParent() != fields || !(fields.getParent() instanceof ScrollView scroll)) return;
+            int height = scroll.getHeight();
+            if (height <= 0) return;
+            int target = Math.max(dp(144), height - Math.min(dp(104), height / 4));
+            var params = canvas.getLayoutParams();
+            if (params.height != target) {
+                params.height = target;
+                canvas.setLayoutParams(params);
+            }
+        });
+    }
+
     private void expandPreview(LinearLayout fields,View preview) {
         fields.addView(button(getString(R.string.edit_expand),false,()->{
             if(preview.getParent()!=fields) return;
@@ -1578,7 +1597,7 @@ public final class MergeActivity extends Activity {
                 }
             });
             full.show();
-            full.getWindow().setLayout(-1,-1);
+            PatramDialog.fillWindow(full);
         }));
     }
 
@@ -1685,8 +1704,7 @@ public final class MergeActivity extends Activity {
             @Override public boolean performClick() { super.performClick(); return true; }
         };
         placement.setContentDescription(getString(R.string.overlay_gesture));
-        int height = Math.min(dp(460), (int) (getResources().getDisplayMetrics().heightPixels * .40f));
-        fields.addView(placement, new LinearLayout.LayoutParams(-1, height));
+        previewArea(fields, placement);
         expandPreview(fields,placement);
         fields.addView(button(getString(R.string.edit_position),false,()->{
             if(previewPage[0]==null) return;
@@ -1710,7 +1728,7 @@ public final class MergeActivity extends Activity {
         syncHistory.run();
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
-        var dialog = new PatramDialog(this,style).setTitle("Place signature").setView(scroll)
+        var dialog = PatramDialog.preview(this, style).setTitle("Place signature").setView(scroll)
                 .setNegativeButton(android.R.string.cancel,null)
                 .setNeutralButton(R.string.ink_add,(d,b)->{
                     var next=new ArrayList<>(prior);
@@ -1888,7 +1906,11 @@ public final class MergeActivity extends Activity {
                 loadWatermark(data.getData(),null);
             return;
         }
-        if (request == PICK && result == RESULT_OK && data != null) {
+        if (request == PICK_PDF || request == PICK_IMAGES) {
+            if (result != RESULT_OK || data == null) {
+                if (request == PICK_IMAGES && imageMode && sources.isEmpty()) switchInputMode();
+                return;
+            }
             List<Uri> selected = new ArrayList<>();
             ClipData clip = data.getClipData();
             if (clip != null) {
@@ -1896,7 +1918,12 @@ public final class MergeActivity extends Activity {
             } else if (data.getData() != null) {
                 selected.add(data.getData());
             }
-            if (!selected.isEmpty()) importFiles(selected);
+            if (!selected.isEmpty()) {
+                if (request == PICK_IMAGES) importSelection(selected, true);
+                else importFiles(selected);
+            } else if (request == PICK_IMAGES && imageMode && sources.isEmpty()) {
+                switchInputMode();
+            }
         } else if (request == PICK_PASSWORD_OR_REPAIR && result == RESULT_OK && directTool != null
                 && data != null && data.getData() != null) {
             Uri uri = data.getData();
@@ -1934,7 +1961,12 @@ public final class MergeActivity extends Activity {
     }
 
     private void importFiles(List<Uri> selected) {
-        boolean images = imageMode;
+        importSelection(selected, false);
+    }
+
+    private void importSelection(List<Uri> selected, boolean images) {
+        // A restored workspace can be showing the other list when a picker returns.
+        if (imageMode != images) switchInputMode();
         int fileLimit = images ? MAX_FILES : PDF_FILES;
         int byteLimit = images ? MAX_BYTES : PDF_BYTES;
         String itemType = images ? "image" : "PDF";
@@ -2057,10 +2089,11 @@ public final class MergeActivity extends Activity {
             case REMOVE -> R.string.grid_remove_hint;
             case SPLIT -> R.string.grid_cut_hint;
         };
-        var dialog=new android.app.Dialog(this);
+        var dialog=new android.app.Dialog(this,android.R.style.Theme_Material_NoActionBar);
         dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         LinearLayout panel=toolFields();
-        panel.setBackground(background(PAPER,24));
+        panel.setBackgroundColor(PAPER);
+        panel.setFitsSystemWindows(true);
         TextView summary=text("",16,INK);
         summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         panel.addView(summary);
@@ -2126,7 +2159,7 @@ public final class MergeActivity extends Activity {
         dialog.setContentView(panel);
         dialog.setOnDismissListener(d->holder[0].closeGrid());
         dialog.show();
-        dialog.getWindow().setLayout(-1,-1);
+        PatramDialog.fillWindow(dialog);
         update.run();
     }
 
@@ -2170,7 +2203,7 @@ public final class MergeActivity extends Activity {
         fields.addView(pageLabel);
         PagePreviewView image = new PagePreviewView(this);
         image.setContentDescription("Selected page preview");
-        fields.addView(image, new LinearLayout.LayoutParams(-1, dp(210)));
+        previewArea(fields, image);
         LinearLayout navigation = new LinearLayout(this);
         fields.addView(navigation);
         int[] current = {0};
@@ -2182,9 +2215,9 @@ public final class MergeActivity extends Activity {
             PagePreviewView enlarged = new PagePreviewView(this);
             enlarged.setImageBitmap(((android.graphics.drawable.BitmapDrawable) image.getDrawable()).getBitmap());
             enlarged.angle(degrees[0]);
-            enlarged.setMinimumHeight(getResources().getDisplayMetrics().heightPixels / 2);
+
             enlarged.setContentDescription("Enlarged page " + (current[0] + 1));
-            new PatramDialog(this,style).setTitle("Page " + (current[0] + 1))
+            PatramDialog.preview(this, style).setTitle("Page " + (current[0] + 1))
                     .setView(enlarged).setPositiveButton("Close", null).show();
         }));
         Runnable showPage = () -> {
@@ -2246,7 +2279,7 @@ public final class MergeActivity extends Activity {
             angle.setAdapter(options);
             fields.addView(angle);
         }
-        AlertDialog dialog = new PatramDialog(this,style)
+        AlertDialog dialog = PatramDialog.preview(this, style)
                 .setTitle(remove || extract ? tool : tool + " PDF").setView(scroll)
                 .setNegativeButton("Cancel", null).setPositiveButton("Export", null).create();
         if (restoring != null) {
@@ -2542,7 +2575,7 @@ public final class MergeActivity extends Activity {
         var fields=toolFields();
         fields.addView(text(getString(R.string.photo_hint),13,MUTED));
         var preview=new CropSelectionView(this);
-        fields.addView(preview,new LinearLayout.LayoutParams(-1,getResources().getDisplayMetrics().heightPixels*2/5));
+        previewArea(fields, preview);
         ImageEdit[] edit={initial};
         Bitmap[] current={null};
         preview.onChange(()->{
@@ -2580,7 +2613,7 @@ public final class MergeActivity extends Activity {
         }));
         ScrollView scroll=new ScrollView(this);
         scroll.addView(fields);
-        var dialog=new PatramDialog(this,style).setTitle(source.name()).setView(scroll)
+        var dialog=PatramDialog.preview(this, style).setTitle(source.name()).setView(scroll)
                 .setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(R.string.grid_apply,(d,b)->apply.accept(edit[0])).create();
         dialog.setOnDismissListener(d->{preview.release();current[0]=null;});
@@ -2645,7 +2678,7 @@ public final class MergeActivity extends Activity {
         }
         ScrollView review=new ScrollView(this);
         review.addView(fields);
-        AlertDialog layout = new PatramDialog(this,style).setTitle("Images to PDF").setView(review)
+        AlertDialog layout = PatramDialog.preview(this, style).setTitle("Images to PDF").setView(review)
                 .setNegativeButton("Cancel", null).setPositiveButton("Create PDF", (dialog, button) -> {
                     var size = paper.getSelectedItemPosition() == 0
                             ? com.tom_roush.pdfbox.pdmodel.common.PDRectangle.A4
@@ -2763,8 +2796,7 @@ public final class MergeActivity extends Activity {
         TextView pageLabel = text("Loading preview…", 14, INK);
         fields.addView(pageLabel);
         CropSelectionView selection = new CropSelectionView(this);
-        int height = Math.min(dp(340), getResources().getDisplayMetrics().heightPixels / 3);
-        fields.addView(selection, new LinearLayout.LayoutParams(-1, height));
+        previewArea(fields, selection);
         LinearLayout navigation = new LinearLayout(this);
         int[] page = {0}, generation = {0};
         boolean[] ready = {false}, closed = {false};
@@ -2813,7 +2845,7 @@ public final class MergeActivity extends Activity {
         fields.addView(text(getString(R.string.crop_help), 12, MUTED));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
-        AlertDialog dialog = new PatramDialog(this,style).setTitle("Crop PDF")
+        AlertDialog dialog = PatramDialog.preview(this, style).setTitle("Crop PDF")
                 .setView(scroll).setNegativeButton("Cancel", null).setPositiveButton("Export crop", null).create();
         if (restoring != null) {
             range.setText(restoring.get("draftRange"));
@@ -3191,11 +3223,10 @@ public final class MergeActivity extends Activity {
             syncHistory.run();
         };
         MarkPlacementView previewView = new MarkPlacementView(this,design.label(label,0,pages.size(),pages.get(0)),settings,commit,design);
-        fields.addView(previewView, new LinearLayout.LayoutParams(-1,
-                Math.min(dp(360), getResources().getDisplayMetrics().heightPixels/3)));
+        previewArea(fields, previewView);
         ScrollView scroll = new ScrollView(this); scroll.addView(fields);
         expandPreview(fields,previewView);
-        AlertDialog dialog = new PatramDialog(this,style).setTitle(design.numbering()?getString(R.string.mark_numbering):watermark ? "Adjust watermark" : "Adjust text")
+        AlertDialog dialog = PatramDialog.preview(this, style).setTitle(design.numbering()?getString(R.string.mark_numbering):watermark ? "Adjust watermark" : "Adjust text")
                 .setView(scroll).setNegativeButton("Cancel", null).setPositiveButton("Review PDF", null).create();
         track(dialog,w -> {
             w.put("draft",design.numbering()?"Adjust numbers":watermark ? "Adjust watermark" : "Adjust text");
@@ -3341,10 +3372,9 @@ public final class MergeActivity extends Activity {
                     finishWork("Review placement before saving.");
                     ImageView image = new ImageView(this);
                     image.setImageBitmap(bitmap);
-                    image.setAdjustViewBounds(true);
                     image.setScaleType(ImageView.ScaleType.FIT_CENTER);
                     image.setContentDescription("PDF placement preview, page " + (page + 1));
-                    AlertDialog review = new PatramDialog(this,style).setTitle("Review · Page " + (page + 1))
+                    AlertDialog review = PatramDialog.preview(this, style).setTitle("Review · Page " + (page + 1))
                             .setView(image).setNegativeButton("Keep for later", null)
                             .setPositiveButton(R.string.export_options, (dialog, which) -> exportActions(exportQueue.pending(),"")).create();
                     if (draft!=null) {
@@ -3523,7 +3553,7 @@ public final class MergeActivity extends Activity {
             ImageView image = new ImageView(this);
             image.setImageBitmap(after);
             image.setContentDescription(label.getText());
-            panel.addView(image, new LinearLayout.LayoutParams(-1, dp(280)));
+            previewArea(panel, image);
             boolean[] original = {false};
             panel.addView(button("Switch original / result", false, () -> {
                 original[0] = !original[0];
@@ -3536,7 +3566,7 @@ public final class MergeActivity extends Activity {
         }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(panel);
-        new PatramDialog(this,style).setTitle(compressed ? "Compression result" : mode).setView(scroll)
+        PatramDialog.preview(this, style).setTitle(compressed ? "Compression result" : mode).setView(scroll)
                 .setNegativeButton("Keep for later", null)
                 .setNeutralButton(R.string.export_options,(d,b)->exportActions(exportQueue.pending(),""))
                 .setPositiveButton("Save PDF", (dialog, button) -> openSavePicker()).show();

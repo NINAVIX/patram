@@ -1,3 +1,3 @@
-Patram 1.6.4 (version code 49)
+Patram 1.6.5 (version code 50)
 
-Select a single protected PDF to open Remove password directly. Enter the owner password and export an unlocked copy. Compression now handles photos with fully opaque soft masks while preserving real transparency.
+PDF previews now use the full screen. Tap a page in the reader to bring controls back. PDF and image selections are handled separately so a protected PDF can prompt for its owner password after Images to PDF. Canceling an empty image selection returns to the PDF workspace.

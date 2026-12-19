@@ -59,6 +59,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
     private boolean inverted;
     private final java.util.SortedSet<Integer> bookmarks = new java.util.TreeSet<>();
     private String lastQuery = "";
+    static final String EXTRA_FULLSCREEN = "com.patram.pdf.FULLSCREEN";
     private boolean dark, fullscreen, ready, searching;
     private LinearLayout root, toolbar, navigation;
     private TextView title, indicator, status;
@@ -101,6 +102,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
             name = state.getString("name", name);
             pendingViewport = new Bundle(state);
         }
+        if (state == null) fullscreen = getIntent().getBooleanExtra(EXTRA_FULLSCREEN, false);
         buildScreen();
         String saved = state == null ? null : state.getString("file");
         File directory = new File(getFilesDir(), "reader");
