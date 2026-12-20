@@ -1,0 +1,3 @@
+- Drag the new reader slider to move through pages, or tap the page number to jump. Tap the document to toggle fullscreen.
+- Compare the original PDF with Basic, Recommended or Extreme compression before saving. See the resulting size and savings upfront. Image-only conversion remains optional.
+- Preview screens now keep actions at the bottom and adjust page size to fit the controls.

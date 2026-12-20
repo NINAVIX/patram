@@ -1,3 +1,5 @@
-Patram 1.6.5 (version code 50)
+Patram 1.6.6 (version code 51)
 
-PDF previews now use the full screen. Tap a page in the reader to bring controls back. PDF and image selections are handled separately so a protected PDF can prompt for its owner password after Images to PDF. Canceling an empty image selection returns to the PDF workspace.
+- Drag the new reader slider to move through pages, or tap the page number to jump. Tap the document to toggle fullscreen.
+- Compare the original PDF with Basic, Recommended or Extreme compression before saving. See the resulting size and savings upfront. Image-only conversion remains optional.
+- Preview screens now keep actions at the bottom and adjust page size to fit the controls.

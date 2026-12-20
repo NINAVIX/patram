@@ -49,9 +49,96 @@ final class PatramDialog extends MaterialAlertDialogBuilder {
         var dialog = super.create();
         if (fullscreen) {
             dialog.setCanceledOnTouchOutside(false);
-            dialog.setOnShowListener(ignored -> fillWindow(dialog));
+            dialog.setOnShowListener(ignored -> {
+                layoutPreview(dialog);
+                fillWindow(dialog);
+            });
         }
         return dialog;
+    }
+
+    // Retain the dialog's actual buttons so validation, export and dismiss listeners survive.
+    private void layoutPreview(androidx.appcompat.app.AlertDialog dialog) {
+        FrameLayout body = dialog.findViewById(androidx.appcompat.R.id.custom);
+        TextView heading = dialog.findViewById(androidx.appcompat.R.id.alertTitle);
+        if (body == null || heading == null) return;
+        var panel = new LinearLayout(dialog.getContext());
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(colors.canvas);
+        ((ViewGroup) heading.getParent()).removeView(heading);
+        heading.setPadding(px(20), px(14), px(20), px(10));
+        heading.setTextSize(21);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setTextColor(colors.ink);
+        heading.setMaxLines(1);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        panel.addView(heading, new LinearLayout.LayoutParams(-1,-2));
+        ((ViewGroup) body.getParent()).removeView(body);
+        if (body.getChildAt(0) instanceof ScrollView scroll) {
+            if (scroll.getChildAt(0) instanceof LinearLayout fields) {
+                fields.setPadding(px(20),px(8),px(20),px(8));
+                spaceControls(fields);
+                for (int i=0;i<fields.getChildCount();i++) {
+                    if (fields.getChildAt(i) instanceof LinearLayout row
+                            && row.getOrientation()==LinearLayout.HORIZONTAL
+                            && row.getChildAt(0) instanceof Button) spaceControls(row);
+                }
+            }
+        } else body.setPadding(px(20),px(8),px(20),px(8));
+        panel.addView(body, new LinearLayout.LayoutParams(-1,0,1));
+        panel.addView(actions(dialog.getContext(),colors,
+                dialog.getButton(DialogInterface.BUTTON_NEGATIVE),
+                dialog.getButton(DialogInterface.BUTTON_NEUTRAL),
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE)));
+        dialog.setContentView(panel);
+    }
+
+    private void spaceControls(LinearLayout group) {
+        var gap = new GradientDrawable();
+        gap.setColor(0);
+        gap.setSize(px(8),px(8));
+        group.setDividerDrawable(gap);
+        group.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
+    }
+
+    static LinearLayout actions(Context context, PatramStyle style, Button... buttons) {
+        var row = new LinearLayout(context);
+        float density = context.getResources().getDisplayMetrics().density;
+        int gap = Math.round(8*density), edge = Math.round(20*density);
+        row.setPadding(edge,gap,edge,Math.round(14*density));
+        row.setBackgroundColor(style.canvas);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int[][] states = {{-android.R.attr.state_enabled}, {}};
+        for (int i=0; i<buttons.length; i++) {
+            Button button = buttons[i];
+            if (button == null || button.getVisibility() == View.GONE) continue;
+            if (button.getParent() instanceof ViewGroup parent) parent.removeView(button);
+            boolean primary = i == buttons.length-1;
+            button.setAllCaps(false);
+            button.setSingleLine(false);
+            button.setEllipsize(null);
+            button.setGravity(Gravity.CENTER);
+            button.setMinWidth(0);
+            button.setMinimumWidth(0);
+            button.setMinHeight(Math.round(48*density));
+            button.setMinimumHeight(Math.round(48*density));
+            button.setTextSize(14);
+            button.setLetterSpacing(0);
+            button.setTextColor(new android.content.res.ColorStateList(states,
+                    new int[]{style.disabled,primary ? style.onAccent : style.accent}));
+            var shape = new GradientDrawable();
+            shape.setCornerRadius(18*density);
+            shape.setColor(new android.content.res.ColorStateList(states,
+                    new int[]{style.inactive,primary ? style.accent : style.control}));
+            button.setBackgroundTintList(null);
+            button.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(
+                    0x24888888),shape,null));
+            button.setPadding(gap,gap,gap,gap);
+            var params = new LinearLayout.LayoutParams(0,-1,1);
+            if (row.getChildCount()>0) params.setMarginStart(gap);
+            row.addView(button,params);
+        }
+        return row;
     }
 
     static void fillWindow(android.app.Dialog dialog) {

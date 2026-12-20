@@ -59,11 +59,11 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
     private boolean inverted;
     private final java.util.SortedSet<Integer> bookmarks = new java.util.TreeSet<>();
     private String lastQuery = "";
-    static final String EXTRA_FULLSCREEN = "com.patram.pdf.FULLSCREEN";
     private boolean dark, fullscreen, ready, searching;
     private LinearLayout root, toolbar, navigation;
     private TextView title, indicator, status;
-    private MaterialButton previous, next, menu;
+    private MaterialButton menu;
+    private boolean scrubbing;
     private SeekBar seek;
     private PageView image;
     private Bundle pendingViewport;
@@ -102,7 +102,6 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
             name = state.getString("name", name);
             pendingViewport = new Bundle(state);
         }
-        if (state == null) fullscreen = getIntent().getBooleanExtra(EXTRA_FULLSCREEN, false);
         buildScreen();
         String saved = state == null ? null : state.getString("file");
         File directory = new File(getFilesDir(), "reader");
@@ -166,12 +165,11 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         status.setText(R.string.opening_pdf);
         readingArea.addView(status, new android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         navigation = new LinearLayout(this);
-        navigation.setPadding(dp(8), dp(6), dp(8), dp(6));
+        navigation.setPadding(dp(14), dp(2), dp(10), dp(2));
         navigation.setGravity(Gravity.CENTER_VERTICAL);
-        previous = button(getString(R.string.reader_ui_prev), () -> go(page - 1));
-        navigation.addView(previous, new LinearLayout.LayoutParams(dp(PatramStyle.TOUCH), dp(PatramStyle.TOUCH)));
         indicator = new TextView(this);
-        indicator.setTextSize(13);
+        indicator.setTextSize(14);
+        indicator.setFontFeatureSettings("tnum");
         indicator.setPadding(dp(4), 0, dp(4), 0);
         indicator.setGravity(Gravity.CENTER);
         indicator.setMinHeight(dp(48));
@@ -179,18 +177,19 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         indicator.setMaxWidth(getResources().getDisplayMetrics().widthPixels / 3);
         indicator.setOnClickListener(view -> jump());
         navigation.addView(indicator, new LinearLayout.LayoutParams(-2, -2));
-        seek = new SeekBar(this);
+        seek = new PageSlider();
         seek.setContentDescription(getString(R.string.reader_ui_position));
         navigation.addView(seek, new LinearLayout.LayoutParams(0, dp(48), 1));
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean user) {
-                if (user) indicator.setText(getString(R.string.page_counter, value + 1, pageCount));
+                if (user) {
+                    if (scrubbing) indicator.setText(getString(R.string.page_counter, value + 1, pageCount));
+                    else go(value); // Keyboard and accessibility actions have no touch callbacks.
+                }
             }
-            @Override public void onStartTrackingTouch(SeekBar bar) { }
-            @Override public void onStopTrackingTouch(SeekBar bar) { go(bar.getProgress()); }
+            @Override public void onStartTrackingTouch(SeekBar bar) { scrubbing = true; image.scroller.forceFinished(true); }
+            @Override public void onStopTrackingTouch(SeekBar bar) { scrubbing = false; go(bar.getProgress()); }
         });
-        next = button(getString(R.string.reader_ui_next), () -> go(page + 1));
-        navigation.addView(next, new LinearLayout.LayoutParams(dp(PatramStyle.TOUCH), dp(PatramStyle.TOUCH)));
         searchBar = new LinearLayout(this);
         searchBar.setGravity(Gravity.CENTER_VERTICAL);
         searchBar.setPadding(dp(8), dp(4), dp(8), dp(4));
@@ -206,7 +205,10 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         for (var item : new MaterialButton[]{earlier, later, closeSearch})
             searchBar.addView(item, new LinearLayout.LayoutParams(dp(48), dp(48)));
         root.addView(searchBar);
-        root.addView(navigation);
+        var dock = new LinearLayout(this);
+        dock.setPadding(dp(14), dp(7), dp(14), dp(9));
+        dock.addView(navigation, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(dock);
         setContentView(root);
         colors();
         controls();
@@ -238,6 +240,42 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         return button;
     }
 
+    /** Native SeekBar handles taps, dragging, keyboard and TalkBack. */
+    private final class PageSlider extends androidx.appcompat.widget.AppCompatSeekBar {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        PageSlider() {
+            super(ReaderActivity.this);
+            setPadding(dp(16), 0, dp(16), 0);
+            setBackground(null);
+            setThumb(null);
+            setProgressDrawable(null);
+            setKeyProgressIncrement(1);
+        }
+
+        @Override protected synchronized void onDraw(Canvas canvas) {
+            float left = getPaddingLeft(), right = getWidth() - getPaddingRight();
+            if (right <= left) return;
+            if (getLayoutDirection() == LAYOUT_DIRECTION_RTL) canvas.scale(-1, 1, getWidth()/2f, 0);
+            float y = getHeight()/2f;
+            float x = left + (right-left) * getProgress() / Math.max(1f, getMax());
+            int accent = dark ? 0xff77ffda : 0xff006b59;
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(dp(5));
+            paint.setColor(dark ? 0x42d2fff7 : 0x30104d45);
+            canvas.drawLine(left,y,right,y,paint);
+            paint.setColor(accent);
+            canvas.drawLine(left,y,x,y,paint);
+            paint.setColor(dark ? 0x3677ffda : 0x26058477);
+            canvas.drawCircle(x,y,dp(isPressed() ? 16 : 13),paint);
+            paint.setColor(accent);
+            canvas.drawCircle(x,y,dp(9),paint);
+            paint.setColor(dark ? 0xff123c35 : Color.WHITE);
+            canvas.drawCircle(x,y,dp(6),paint);
+            paint.setColor(0xddffffff);
+            canvas.drawCircle(x-dp(2),y-dp(2),dp(2),paint);
+        }
+    }
+
     private void colors() {
         PatramStyle style = new PatramStyle(dark);
         int ink = style.ink;
@@ -245,13 +283,17 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         title.setTextColor(ink);
         indicator.setTextColor(ink);
         indicator.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        var tint = android.content.res.ColorStateList.valueOf(style.accent);
-        seek.setProgressTintList(tint);
-        seek.setThumbTintList(tint);
+        var glass = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                dark ? new int[]{0xee25423e, 0xdd101e23, 0xe51c3134}
+                     : new int[]{0xfaffffff, 0xdde4f6ef, 0xe5d3efe8});
+        glass.setCornerRadius(dp(40));
+        glass.setStroke(dp(1), dark ? 0x665cfad4 : 0xffffffff);
+        navigation.setBackground(glass);
+        navigation.setElevation(dp(3));
+        seek.invalidate();
         status.setTextColor(style.accent);
         status.setBackgroundColor(style.surface);
-        NavigationIcon.apply(previous, R.drawable.nav_previous, style);
-        NavigationIcon.apply(next, R.drawable.nav_next, style);
         NavigationIcon.apply(menu, R.drawable.nav_menu, style);
         NavigationIcon.apply((MaterialButton) toolbar.getChildAt(0), R.drawable.nav_back, style);
         NavigationIcon.apply(earlier, R.drawable.nav_previous, style);
@@ -272,14 +314,12 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
 
     private void controls() {
         title.setText(name);
-        previous.setEnabled(ready && page > 0);
-        next.setEnabled(ready && page + 1 < pageCount);
-        seek.setEnabled(ready);
+        seek.setEnabled(ready && pageCount > 1);
         indicator.setEnabled(ready);
-        indicator.setText(ready ? getString(R.string.page_counter, page + 1, pageCount) : "—");
+        if (!scrubbing) indicator.setText(ready ? getString(R.string.page_counter, page + 1, pageCount) : "—");
         indicator.setContentDescription(ready ? getString(R.string.reader_ui_page_position, page + 1, pageCount) : getString(R.string.reader_ui_no_document));
         seek.setMax(Math.max(0, pageCount - 1));
-        seek.setProgress(page);
+        if (!scrubbing) seek.setProgress(page);
         image.setContentDescription(ready ? getString(R.string.reader_ui_page_actions, page + 1)
                 : getString(R.string.reader_ui_area));
     }
@@ -762,7 +802,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         fullscreen = value;
         updateSearchBar();
         toolbar.setVisibility(value ? View.GONE : View.VISIBLE);
-        navigation.setVisibility(value ? View.GONE : View.VISIBLE);
+        ((View) navigation.getParent()).setVisibility(value ? View.GONE : View.VISIBLE);
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             var controller = getWindow().getInsetsController();
             controller.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);

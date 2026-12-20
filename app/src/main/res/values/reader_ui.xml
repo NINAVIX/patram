@@ -16,8 +16,6 @@
     <string name="reader_ui_invert">Invert page colors</string>
     <string name="reader_ui_back">Back</string>
     <string name="reader_ui_menu">Reader menu</string>
-    <string name="reader_ui_prev">Previous page</string>
-    <string name="reader_ui_next">Next page</string>
     <string name="reader_ui_position">Page position</string>
     <string name="reader_ui_prev_result">Previous matching page</string>
     <string name="reader_ui_next_result">Next matching page</string>

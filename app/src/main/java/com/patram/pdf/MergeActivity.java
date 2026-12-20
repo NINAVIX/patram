@@ -1016,8 +1016,9 @@ public final class MergeActivity extends Activity {
                 }
             }
         });
-        addSpaced(panel, save, 48, 8);
-        addSpaced(panel, button("Close", false, dialog::dismiss), 48, 8);
+        panel.setPadding(0,0,0,0);
+        state.setPadding(dp(20),dp(14),dp(20),dp(10));
+        panel.addView(PatramDialog.actions(this, style, button("Close", false, dialog::dismiss), save));
         dialog.setContentView(panel);
         dialog.setOnDismissListener(ignored -> {
             web.stopLoading();
@@ -1221,7 +1222,6 @@ public final class MergeActivity extends Activity {
                     finishWork("");
                     startActivity(new Intent(this, ReaderActivity.class).setDataAndType(uri, "application/pdf")
                             .putExtra("display_name", source.name()).putExtra("dark", dark)
-                            .putExtra(ReaderActivity.EXTRA_FULLSCREEN, true)
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
                 });
             } catch (IOException | RuntimeException failure) {
@@ -1565,7 +1565,15 @@ public final class MergeActivity extends Activity {
             if (canvas.getParent() != fields || !(fields.getParent() instanceof ScrollView scroll)) return;
             int height = scroll.getHeight();
             if (height <= 0) return;
-            int target = Math.max(dp(144), height - Math.min(dp(104), height / 4));
+            // Keep the first control row fully visible below the page when space permits.
+            int reserved = canvas.getTop() + fields.getPaddingBottom();
+            for (int i=fields.indexOfChild(canvas)+1; i<fields.getChildCount(); i++) {
+                View control = fields.getChildAt(i);
+                if (control.getVisibility() == View.GONE) continue;
+                reserved += control.getBottom() - canvas.getBottom();
+                break;
+            }
+            int target = Math.max(dp(144), height - Math.min(reserved, height / 2));
             var params = canvas.getLayoutParams();
             if (params.height != target) {
                 params.height = target;
@@ -1586,8 +1594,9 @@ public final class MergeActivity extends Activity {
             panel.setFitsSystemWindows(true);
             fields.removeView(preview);
             panel.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
-            panel.addView(button(getString(R.string.edit_return),true,full::dismiss),
-                    new LinearLayout.LayoutParams(-1,-2));
+            panel.setBackgroundColor(PAPER);
+            panel.addView(PatramDialog.actions(this, style,
+                    button(getString(R.string.edit_return),true,full::dismiss)));
             full.setContentView(panel);
             full.setOnDismissListener(d->{
                 panel.removeView(preview);
@@ -2152,10 +2161,11 @@ public final class MergeActivity extends Activity {
         board.historyChanged.run();
         panel.addView(historyRow);
         panel.addView(holder[0],new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout actions=new LinearLayout(this);
-        actions.addView(button(getString(android.R.string.cancel),false,dialog::dismiss),new LinearLayout.LayoutParams(0,-2,1));
-        actions.addView(apply,new LinearLayout.LayoutParams(0,-2,1));
-        panel.addView(actions);
+        panel.setPadding(0,0,0,0);
+        summary.setPadding(dp(20),dp(14),dp(20),dp(10));
+        historyRow.setPadding(dp(20),0,dp(20),dp(8));
+        panel.addView(PatramDialog.actions(this, style,
+                button(getString(android.R.string.cancel),false,dialog::dismiss),apply));
         dialog.setContentView(panel);
         dialog.setOnDismissListener(d->holder[0].closeGrid());
         dialog.show();
@@ -2382,12 +2392,7 @@ public final class MergeActivity extends Activity {
     }
 
     private void chooseCompression() {
-        Source source = sources.get(0);
-        new PatramDialog(this,style)
-                .setTitle(R.string.compression_title)
-                .setItems(new String[]{getString(R.string.compression_light), getString(R.string.compression_strong)}, (dialog, index) ->
-                        compress(source, PdfCompression.Preset.values()[index]))
-                .setNegativeButton("Cancel", null).show();
+        new CompressionPanel(sources.get(0));
     }
 
     private void showStatusMessage(String message) {
@@ -3456,78 +3461,205 @@ public final class MergeActivity extends Activity {
         }
     }
 
-    private void compressionStopped(Source source, PdfCompression.Preset preset, int reason) {
-        dismissCompression();
-        if (isDestroyed() || isFinishing()) return;
-        if (canceled) {
-            finishNotice(getString(R.string.compression_cancelled));
-            return;
-        }
-        boolean unchanged = reason == R.string.compression_unchanged;
-        finishWork(unchanged ? "" : getString(reason));
-        var result = new PatramDialog(this,style)
-                .setTitle(unchanged ? R.string.compression_none : R.string.compression_failed)
-                .setMessage(reason).setPositiveButton(android.R.string.ok, null);
-        if (unchanged && preset == PdfCompression.Preset.LIGHT) {
-            result.setNeutralButton(R.string.compression_retry,
-                    (dialog, which) -> compress(source, PdfCompression.Preset.STRONG));
-        }
-        if(unchanged && preset==PdfCompression.Preset.STRONG) {
-            result.setNeutralButton(R.string.compact_try,(d,b)->
-                    new PatramDialog(this,style).setTitle(R.string.compact_try)
-                            .setMessage(R.string.compact_warning)
-                            .setNegativeButton(android.R.string.cancel,null)
-                            .setPositiveButton(R.string.compact_make,(prompt,which)->compress(source,null)).show());
-        }
-        compressionDialog = result.show();
-    }
+    private final class CompressionPanel {
+        private final Source source;
+        private final LinearLayout fields = toolFields();
+        private final TextView size = text("", 24, INK);
+        private final TextView savings = text("", 15, GREEN);
+        private final ProgressBar spinner = new ProgressBar(MergeActivity.this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        private final android.widget.RadioGroup levels = new android.widget.RadioGroup(MergeActivity.this);
+        private final android.widget.RadioButton[] choices = new android.widget.RadioButton[3];
+        private final android.widget.CheckBox flatten;
+        private final Button preview;
+        private final AlertDialog dialog;
+        private volatile int generation;
+        private File prepared;
+        private int page;
+        private int level = 1;
 
-    private void compress(Source source, PdfCompression.Preset preset) {
-        dismissCompression();
-        startWork(getString(R.string.compression_busy), true, preset==null ? R.string.compact_make : preset == PdfCompression.Preset.LIGHT
-                ? R.string.compression_light : R.string.compression_strong);
-        progress.setIndeterminate(false);
-        progress.setMax(source.pages());
-        progress.setProgress(0);
-        worker.execute(() -> {
+        CompressionPanel(Source source) {
+            this.source = source;
+            var card = toolFields();
+            card.setBackground(background(style.control, 22));
+            card.setPadding(dp(18), dp(16), dp(18), dp(16));
+            var filename = text(source.name(), 16, INK);
+            filename.setMaxLines(2);
+            filename.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            card.addView(filename);
+            size.setTypeface(Typeface.DEFAULT_BOLD);
+            size.setPadding(0, dp(8), 0, dp(6));
+            card.addView(size);
+            savings.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            card.addView(savings);
+            spinner.setIndeterminate(true);
+            card.addView(spinner);
+            fields.addView(card);
+            var heading = text(getString(R.string.compression_level), 17, INK);
+            heading.setTypeface(Typeface.DEFAULT_BOLD);
+            heading.setPadding(0, dp(20), 0, dp(6));
+            fields.addView(heading);
+            int[] labels = {R.string.compression_basic, R.string.compression_recommended, R.string.compression_extreme};
+            for (int i = 0; i < choices.length; i++) {
+                var choice = new com.google.android.material.radiobutton.MaterialRadioButton(MergeActivity.this);
+                choices[i] = choice;
+                choice.setId(View.generateViewId());
+                choice.setText(labels[i]);
+                choice.setTextColor(INK);
+                choice.setTextSize(16);
+                choice.setPadding(dp(8), dp(12), dp(8), dp(12));
+                var params = new LinearLayout.LayoutParams(-1, -2);
+                params.bottomMargin = dp(8);
+                levels.addView(choice, params);
+            }
+            fields.addView(levels);
+            flatten = markCheck(fields, R.string.compact_try);
+            var warning = text(getString(R.string.compact_warning), 14, MUTED);
+            fields.addView(warning);
+            warning.setVisibility(View.GONE);
+            preview = button(getString(R.string.compression_preview), false, this::review);
+            addSpaced(fields, preview, 48, 10);
+            var scroll = new ScrollView(MergeActivity.this);
+            scroll.addView(fields);
+            dialog = PatramDialog.preview(MergeActivity.this, style).setTitle(R.string.compression_title)
+                    .setView(scroll).setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.compression_save, null).create();
+            dialog.setOnDismissListener(d -> {
+                discard();
+                if (compressionDialog == dialog) compressionDialog = null;
+            });
+            compressionDialog = dialog;
+            dialog.show();
+            dialog.getButton(-1).setOnClickListener(v -> save());
+            levels.setOnCheckedChangeListener((group, id) -> {
+                for (int i = 0; i < choices.length; i++) {
+                    boolean selected = id == choices[i].getId();
+                    if (selected) level = i;
+                    var tile = background(selected ? style.control : style.surface, 18);
+                    tile.setStroke(dp(selected ? 2 : 1), selected ? GREEN : style.outline);
+                    choices[i].setBackground(tile);
+                }
+                flatten.setVisibility(level == 2 ? View.VISIBLE : View.GONE);
+                if (level != 2 && flatten.isChecked()) flatten.setChecked(false);
+                else estimate();
+            });
+            flatten.setOnCheckedChangeListener((box, checked) -> {
+                warning.setVisibility(checked ? View.VISIBLE : View.GONE);
+                estimate();
+            });
+            levels.check(choices[level].getId());
+        }
+
+        private void discard() {
+            generation++;
+            File old = prepared;
+            prepared = null;
+            if (old != null) old.delete();
+        }
+
+        private String bytes(long length) {
+            return android.text.format.Formatter.formatFileSize(MergeActivity.this, length);
+        }
+
+        private void estimate() {
+            discard();
+            int ticket = generation;
+            boolean raster = flatten.isChecked();
+            var preset = PdfCompression.Preset.values()[level];
+            dialog.getButton(-1).setEnabled(false);
+            preview.setVisibility(View.GONE);
+            spinner.setVisibility(View.VISIBLE);
+            size.setText(getString(R.string.compression_original, bytes(source.size())));
+            savings.setText(R.string.compression_busy);
+            fields.postDelayed(() -> {
+                if (ticket != generation || !dialog.isShowing() || isDestroyed()) return;
+                worker.execute(() -> prepare(ticket, preset, raster));
+            }, 180);
+        }
+
+        private void prepare(int ticket, PdfCompression.Preset preset, boolean raster) {
+            if (generation != ticket) return;
             File output = null;
+            int reason = R.string.compression_problem;
             try {
                 output = File.createTempFile("compressed-", ".pdf", workspaceDir);
-                int changed = preset==null ? PdfImages.compactCopy(source.file(),output,()->canceled,
-                        page->runOnUiThread(()->progress.setProgress(page))) :
-                        PdfCompression.write(source.file(), preset, output, () -> canceled,
-                        page -> runOnUiThread(() -> {
-                            if (workDialog == null || canceled) return;
-                            progress.setProgress(page);
-                            workMessage(page == source.pages()
-                                    ? getString(R.string.compression_check)
-                                    : getString(R.string.compression_page, page + 1, source.pages()));
-                        }));
-                if (changed < 0) {
-                    output.delete();
-                    runOnUiThread(() -> compressionStopped(source, preset, R.string.compression_unchanged));
+                java.util.function.BooleanSupplier stop = () -> generation != ticket;
+                java.util.function.IntConsumer progress = n -> {
+                    if (n % 5 == 0 || n == source.pages()) runOnUiThread(() -> {
+                        if (!stop.getAsBoolean()) savings.setText(getString(R.string.compression_page, n, source.pages()));
+                    });
+                };
+                int changed = raster ? PdfImages.compactCopy(source.file(), output, stop, progress)
+                        : PdfCompression.write(source.file(), preset, output, stop, progress);
+                if (changed >= 0 && output.length() > 0 && output.length() < source.size()) {
+                    File verified = output;
+                    runOnUiThread(() -> ready(ticket, verified, changed));
                     return;
                 }
-                Bitmap before = canceled ? null : PdfPreview.render(source.file(), changed, 1100, 1500);
-                Bitmap after = canceled ? null : PdfPreview.render(output, changed, 1100, 1500);
-                File verified = output;
-                runOnUiThread(() -> {
-                    dismissCompression();
-                    if (isFinishing()) canceled = true;
-                    showComparison(source, verified, changed, before, after, "Compressed");
-                });
-            } catch (IOException | RuntimeException | OutOfMemoryError exception) {
-                if (output != null) output.delete();
-                int reason = exception instanceof PdfCompression.SignedPdfException
-                        ? R.string.compression_signed : exception instanceof OutOfMemoryError
-                        ? R.string.compression_memory : R.string.compression_problem;
-                runOnUiThread(() -> compressionStopped(source, preset, reason));
+                reason = R.string.compression_unchanged;
+            } catch (PdfCompression.SignedPdfException | PdfInput.SignedDocument signed) {
+                reason = R.string.compression_signed;
+            } catch (OutOfMemoryError memory) {
+                reason = R.string.compression_memory;
+            } catch (IOException | RuntimeException failure) {
+                // The original stays untouched. Discard any partial output below.
             }
-        });
+            if (output != null) output.delete();
+            int message = reason;
+            runOnUiThread(() -> {
+                if (ticket != generation || !dialog.isShowing()) return;
+                spinner.setVisibility(View.GONE);
+                savings.setText(message);
+            });
+        }
+
+        private void ready(int ticket, File file, int changed) {
+            if (ticket != generation || !dialog.isShowing() || isDestroyed() || isFinishing()) {
+                file.delete();
+                return;
+            }
+            prepared = file;
+            page = changed;
+            spinner.setVisibility(View.GONE);
+            size.setText(getString(R.string.compression_sizes, bytes(source.size()), bytes(file.length())));
+            savings.setText(getString(R.string.compression_savings,
+                    100.0 * (source.size() - file.length()) / source.size(), bytes(source.size() - file.length())));
+            dialog.getButton(-1).setEnabled(true);
+            preview.setVisibility(View.VISIBLE);
+            preview.setEnabled(true);
+        }
+
+        private void review() {
+            File file = prepared;
+            if (file == null) return;
+            int ticket = generation, index = page;
+            preview.setEnabled(false);
+            worker.execute(() -> {
+                Bitmap before = PdfPreview.render(source.file(), index, 1100, 1500);
+                Bitmap after = generation == ticket ? PdfPreview.render(file, index, 1100, 1500) : null;
+                runOnUiThread(() -> {
+                    if (generation != ticket || isDestroyed() || !dialog.isShowing()) return;
+                    preview.setEnabled(true);
+                    var view = comparisonPanel(getString(R.string.compression_result), index, before, after, size.getText().toString());
+                    PatramDialog.preview(MergeActivity.this, style).setTitle(R.string.compression_preview)
+                            .setView(view).setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(R.string.compression_save, (d, b) -> save()).show();
+                });
+            });
+        }
+
+        private void save() {
+            if (prepared == null) return;
+            File file = prepared;
+            prepared = null;
+            keepOutput(file, source.name().replaceFirst("(?i)\\.pdf$", "") + "-compressed.pdf");
+            dialog.dismiss();
+            openSavePicker();
+        }
     }
 
+
     private void showComparison(Source source, File output, int page, Bitmap before, Bitmap after, String mode) {
-        boolean compressed = mode.equals("Compressed");
         if (isDestroyed() || canceled) {
             output.delete();
             if (before != null) before.recycle();
@@ -3535,14 +3667,18 @@ public final class MergeActivity extends Activity {
             finishNotice("Processing canceled.");
             return;
         }
-        keepOutput(output, source.name().replaceFirst("(?i)\\.pdf$", "") + (compressed ? "-compressed.pdf" : "-grayscale.pdf"));
-        long saved = source.size() - output.length();
-        double percent = 100.0 * saved / source.size();
-        String summary = compressed ? String.format(java.util.Locale.getDefault(),
-                "%,d → %,d bytes · %.1f%% smaller", source.size(), output.length(), percent)
-                : getString(R.string.gray_sizes,android.text.format.Formatter.formatFileSize(this,source.size()),
+        keepOutput(output, source.name().replaceFirst("(?i)\\.pdf$", "") + "-grayscale.pdf");
+        String summary = getString(R.string.gray_sizes,android.text.format.Formatter.formatFileSize(this,source.size()),
                         android.text.format.Formatter.formatFileSize(this,output.length()));
         finishWork(summary);
+        ScrollView scroll = comparisonPanel(mode, page, before, after, summary);
+        PatramDialog.preview(this, style).setTitle(mode).setView(scroll)
+                .setNegativeButton("Keep for later", null)
+                .setNeutralButton(R.string.export_options,(d,b)->exportActions(exportQueue.pending(),""))
+                .setPositiveButton("Save PDF", (dialog, button) -> openSavePicker()).show();
+    }
+
+    private ScrollView comparisonPanel(String mode, int page, Bitmap before, Bitmap after, String summary) {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20), dp(8), dp(20), dp(8));
@@ -3566,10 +3702,7 @@ public final class MergeActivity extends Activity {
         }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(panel);
-        PatramDialog.preview(this, style).setTitle(compressed ? "Compression result" : mode).setView(scroll)
-                .setNegativeButton("Keep for later", null)
-                .setNeutralButton(R.string.export_options,(d,b)->exportActions(exportQueue.pending(),""))
-                .setPositiveButton("Save PDF", (dialog, button) -> openSavePicker()).show();
+        return scroll;
     }
 
     private void offerOutput(File output, String name) {

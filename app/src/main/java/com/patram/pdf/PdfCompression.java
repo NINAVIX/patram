@@ -21,7 +21,7 @@ final class PdfCompression {
     static final class SignedPdfException extends IOException {}
 
     enum Preset {
-        LIGHT(2400, 0.85f), STRONG(1600, 0.65f);
+        LIGHT(2400, 0.85f), STRONG(1600, 0.65f), EXTREME(1100, 0.45f);
 
         final int longEdge;
         final float quality;
@@ -167,7 +167,7 @@ final class PdfCompression {
         int width = image.getWidth();
         int height = image.getHeight();
         if (width <= 0 || height <= 0 || (long) width * height > 16_000_000L
-                || stream.getLength() < (preset==Preset.STRONG?2048:8192) || image.isStencil()
+                || stream.getLength() < (preset == Preset.LIGHT ? 8192 : 2048) || image.isStencil()
                 || stream.containsKey(COSName.MASK) || !opaqueMask(stream, width, height)
                 || stream.containsKey(COSName.getPDFName("SMaskInData"))
                 || stream.containsKey(COSName.getPDFName("Alternates"))
