@@ -35,8 +35,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public final class MergeActivity extends Activity {
     static final int PICK_PDF = 1;
@@ -49,11 +47,12 @@ public final class MergeActivity extends Activity {
     private static final int MAX_FILES = 10;
     private static final int MAX_BYTES = 25 * 1024 * 1024;
     private PatramStyle style;
+    private ToolViews ui;
     private int INK, GREEN, MUTED, PAPER;
     private int surface, control, dragHighlight, primaryLabel;
     private boolean dark;
 
-    private record Source(String name, File file, int size, int pages, Bitmap thumbnail) {}
+    record Source(String name, File file, int size, int pages, Bitmap thumbnail) {}
 
     private final List<Source> sources = new ArrayList<>();
     private final List<Source> imageSources = new ArrayList<>();
@@ -62,7 +61,7 @@ public final class MergeActivity extends Activity {
     private TextView heading;
     private TextView description;
     private LinearLayout filenameContainer;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ActivityWorker worker = new ActivityWorker();
     private LinearLayout rows;
     private ScrollView homeScroll;
     private Button choose;
@@ -116,7 +115,7 @@ public final class MergeActivity extends Activity {
         exportingEdit.put("editing",sources.get(0).file().getName());
     }
 
-    private void track(AlertDialog dialog, java.util.function.Consumer<Workspace> capture) {
+    void track(AlertDialog dialog, java.util.function.Consumer<Workspace> capture) {
         trackedEditor = dialog;
         captureEditor = capture;
         dialog.getWindow().getDecorView().addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -139,7 +138,7 @@ public final class MergeActivity extends Activity {
         });
     }
 
-    private void checkpoint() {
+    void checkpoint() {
         if (store == null || isDestroyed()) return;
         Workspace w = new Workspace(workspaceDir);
         if (interruptedEdit != null) w.state.putAll(interruptedEdit.state);
@@ -199,7 +198,7 @@ public final class MergeActivity extends Activity {
         else if (!retained.isEmpty()) status.setText(batchResults.isEmpty()
                 ? R.string.workspace_restored : R.string.workspace_batch_restored);
         // Only sweep on cold startup, before this process starts writing new work.
-        if (firstLaunch.getAndSet(false) && !w.incomplete) worker.execute(() -> PrivateStorage.inspect(this, true, true));
+        if (firstLaunch.getAndSet(false) && !w.incomplete && getSharedPreferences("maintenance",MODE_PRIVATE).getBoolean("cleanup",true)) worker.execute(() -> PrivateStorage.inspect(this, true, true));
         List<Source> restored = new ArrayList<>(sources);
         restored.addAll(imageSources);
         restored.addAll(pdfSources);
@@ -223,7 +222,7 @@ public final class MergeActivity extends Activity {
         });
     }
 
-    private void keepOutput(File output, String name) {
+    void keepOutput(File output, String name) {
         exportingEdit = null;
         exportQueue.add(output, name);
         checkpoint();
@@ -242,16 +241,16 @@ public final class MergeActivity extends Activity {
             Workspace.Item item = unsaved.get(i);
             names[i] = item.name() + " · " + android.text.format.Formatter.formatFileSize(this,item.size());
         }
-        new PatramDialog(this,style).setTitle("Unsaved exports · newest first")
+        new PatramDialog(this,style).setTitle(getString(R.string.ui_unsaved_exports_newest_first))
                 .setItems(names, (dialog, index) -> {
                     exportActions(unsaved.get(index),"");
-                }).setNegativeButton("Close",null).show();
+                }).setNegativeButton(getString(R.string.ui_close),null).show();
     }
 
     private void confirmClear() {
-        new PatramDialog(this,style).setTitle("Clear workspace?")
-                .setMessage("Remove all selected PDFs and images, editing drafts, unsaved exports and batch results from Patram? Originals and files already saved elsewhere will stay intact.")
-                .setNegativeButton("Keep working", null).setPositiveButton("Clear workspace", (d,b) -> {
+        new PatramDialog(this,style).setTitle(getString(R.string.ui_clear_workspace))
+                .setMessage(getString(R.string.ui_remove_all_selected_pdfs_and_images_editing))
+                .setNegativeButton(getString(R.string.ui_keep_working), null).setPositiveButton(getString(R.string.ui_clear_workspace_label), (d,b) -> {
                     List<File> files = new ArrayList<>();
                     for (List<Source> group : List.of(sources,imageSources,pdfSources)) {
                         for (Source item : group) files.add(item.file());
@@ -298,13 +297,13 @@ public final class MergeActivity extends Activity {
         if (interruptedEdit == null || prompting || busy || isFinishing() || isDestroyed()) return;
         if (!interruptedEdit.matchesDraft(imageMode, sources.stream().map(Source::file).collect(java.util.stream.Collectors.toList()))) return;
         prompting = true;
-        new PatramDialog(this,style).setTitle("Continue editing?")
+        new PatramDialog(this,style).setTitle(getString(R.string.ui_continue_editing))
                 .setMessage(interruptedEdit.get("draft") + " · " + sources.get(0).name())
                 .setCancelable(false)
-                .setNegativeButton("Discard draft", (d,b) -> {
+                .setNegativeButton(getString(R.string.ui_discard_draft), (d,b) -> {
                     prompting=false; interruptedEdit=null; checkpoint();
                 })
-                .setPositiveButton("Continue editing", (d,b) -> {
+                .setPositiveButton(getString(R.string.ui_continue_editing_label), (d,b) -> {
                     prompting=false;
                     Workspace draft=interruptedEdit;
                     interruptedEdit=null;
@@ -325,6 +324,7 @@ public final class MergeActivity extends Activity {
             if (page<0 || page>=source.pages()) throw new IllegalArgumentException();
             String type=restoring.get("draft");
             switch (type) {
+                case "Compress PDF" -> chooseCompression();
                 case "Crop PDF" -> chooseVisualCrop();
                 case "Remove pages", "Extract pages" -> choosePageEdit(type);
                 case "Images to PDF" -> chooseImageLayout();
@@ -356,7 +356,7 @@ public final class MergeActivity extends Activity {
                 default -> throw new IllegalArgumentException();
             }
         } catch (RuntimeException failure) {
-            showStatusMessage("Could not restore this edit. Your selected document is still available.");
+            showStatusMessage(getString(R.string.ui_could_not_restore_this_edit_your_selected));
         } finally { restoring=null; checkpoint(); }
 
     }
@@ -365,6 +365,7 @@ public final class MergeActivity extends Activity {
     private void applyAppearance() {
         setTheme(dark ? R.style.PatramDarkTheme : R.style.PatramTheme);
         style = new PatramStyle(dark);
+        ui = new ToolViews(this, style, worker);
         INK = style.ink;
         GREEN = style.accent;
         MUTED = style.muted;
@@ -407,7 +408,7 @@ public final class MergeActivity extends Activity {
         root.addView(scroll, new android.widget.FrameLayout.LayoutParams(-1, -1));
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(PatramStyle.GUTTER), dp(8), dp(PatramStyle.GUTTER), dp(16));
+        content.setPadding(dp(PatramStyle.GUTTER), dp(PatramStyle.GAP), dp(PatramStyle.GUTTER), dp(PatramStyle.PADDING));
         scroll.addView(content);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -439,9 +440,9 @@ public final class MergeActivity extends Activity {
                 background(control, 24), null));
         about.setOnClickListener(view -> startActivity(
                 new Intent(this, AboutActivity.class).putExtra("dark", dark)));
-        about.setContentDescription("About Patram");
-        about.setTooltipText("About Patram");
-        LinearLayout.LayoutParams aboutLayout = new LinearLayout.LayoutParams(dp(48), dp(48));
+        about.setContentDescription(getString(R.string.ui_about_patram));
+        about.setTooltipText(getString(R.string.ui_about_patram));
+        LinearLayout.LayoutParams aboutLayout = new LinearLayout.LayoutParams(dp(PatramStyle.TOUCH), dp(PatramStyle.TOUCH));
         aboutLayout.setMarginStart(dp(10));
         themeButton = new android.widget.ImageButton(this);
         themeButton.setImageResource(dark ? R.drawable.theme_sun : R.drawable.theme_moon);
@@ -453,26 +454,26 @@ public final class MergeActivity extends Activity {
         themeButton.setContentDescription(themeAction);
         themeButton.setTooltipText(themeAction);
         themeButton.setOnClickListener(view -> changeAppearance(!dark));
-        header.addView(themeButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        header.addView(themeButton, new LinearLayout.LayoutParams(dp(PatramStyle.TOUCH), dp(PatramStyle.TOUCH)));
         header.addView(about, aboutLayout);
         content.addView(header);
-        findTools = button("Search PDF tools", false, () -> home.catalog(false,true));
+        findTools = button(getString(R.string.ui_search_pdf_tools), false, () -> home.catalog(false,true));
         findTools.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.nav_search,0,0,0);
         findTools.setTextColor(MUTED);
         androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(findTools, findTools.getTextColors());
         findTools.setCompoundDrawablePadding(dp(10));
-        findTools.setPadding(dp(16),0,dp(86),0);
+        findTools.setPadding(dp(PatramStyle.PADDING),0,dp(86),0);
         findTools.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         GradientDrawable searchFill = background(surface,24);
         searchFill.setStroke(dp(1),style.outline);
         findTools.setBackground(searchFill);
         android.widget.FrameLayout search = new android.widget.FrameLayout(this);
         search.addView(findTools,new android.widget.FrameLayout.LayoutParams(-1,-2));
-        TextView badge = text(HomeTool.values().length + " tools",11,MUTED);
+        TextView badge = text(getResources().getQuantityString(R.plurals.ui_tools_count, HomeTool.values().length, HomeTool.values().length),11,MUTED);
         badge.setPadding(dp(9),dp(3),dp(9),dp(3));
         badge.setBackground(background(control,16));
         var badgeLayout = new android.widget.FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.CENTER_VERTICAL);
-        badgeLayout.setMarginEnd(dp(12));
+        badgeLayout.setMarginEnd(dp(PatramStyle.INSET));
         search.addView(badge,badgeLayout);
         addSpaced(content,search,48,12);
 
@@ -501,7 +502,7 @@ public final class MergeActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER_VERTICAL);
         copy.addView(actions);
-        choose = button("Select PDF", true, () -> {
+        choose = button(getString(R.string.ui_select_pdf), true, () -> {
             if (imageMode) { switchInputMode(); return; }
             if (sources.isEmpty()) pickFiles();
             else { managing = !managing; render(); }
@@ -509,7 +510,7 @@ public final class MergeActivity extends Activity {
         choose.setTextColor(0xff153628);
         choose.setTextSize(14);
         choose.setTypeface(Typeface.DEFAULT_BOLD);
-        choose.setPadding(dp(8),dp(4),dp(8),dp(4));
+        choose.setPadding(dp(PatramStyle.GAP),dp(4),dp(PatramStyle.GAP),dp(4));
         choose.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x38153628), background(0xffcdf89d,26),null));
         actions.addView(choose,new LinearLayout.LayoutParams(0,-2,1));
@@ -517,25 +518,25 @@ public final class MergeActivity extends Activity {
         clearSelection.setTextColor(Color.WHITE);
         clearSelection.setTextSize(22);
         clearSelection.setBackground(background(0xff326052,24));
-        clearSelection.setContentDescription("Clear selected files");
-        var clearLayout=new LinearLayout.LayoutParams(dp(48),dp(48));
+        clearSelection.setContentDescription(getString(R.string.ui_clear_selected_files));
+        var clearLayout=new LinearLayout.LayoutParams(dp(PatramStyle.TOUCH),dp(PatramStyle.TOUCH));
         clearLayout.setMarginStart(dp(6));
         actions.addView(clearSelection,clearLayout);
 
-        addFiles=button("Add PDF files",false,this::pickFiles);
+        addFiles=button(getString(R.string.ui_add_pdf_files),false,this::pickFiles);
         addSpaced(content,addFiles,48,8);
         rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
-        rows.setPadding(0, dp(8), 0, 0);
+        rows.setPadding(0, dp(PatramStyle.GAP), 0, 0);
         content.addView(rows);
-        createPdf = button("Add JPG or PNG images", false, this::pickFiles);
+        createPdf = button(getString(R.string.ui_add_jpg_or_png_images), false, this::pickFiles);
         addSpaced(content, createPdf, 48, 6);
-        finishImages = button("Create PDF", true, () -> home.run(HomeTool.IMAGES));
+        finishImages = button(getString(R.string.ui_create_pdf), true, () -> home.run(HomeTool.IMAGES));
         addSpaced(content, finishImages, 48, 6);
         filenameContainer = new LinearLayout(this);
         filenameContainer.setOrientation(LinearLayout.VERTICAL);
         content.addView(filenameContainer);
-        filename = toolInput(filenameContainer, "Output filename", "merged.pdf");
+        filename = toolInput(filenameContainer, getString(R.string.ui_output_filename), "merged.pdf");
         filename.setSelectAllOnFocus(true);
         filename.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
@@ -549,12 +550,12 @@ public final class MergeActivity extends Activity {
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setPadding(0, dp(6), 0, 0);
         content.addView(status);
-        retrySave = button("Unsaved exports", true, this::showUnsaved);
+        retrySave = button(getString(R.string.ui_unsaved_exports), true, this::showUnsaved);
         addSpaced(content, retrySave, 48, 6);
-        clearWorkspace = button("Clear workspace", false, this::confirmClear);
+        clearWorkspace = button(getString(R.string.ui_clear_workspace_label), false, this::confirmClear);
         addSpaced(content, clearWorkspace, 48, 6);
 
-        batchHistory=button("Last batch results",false,()->{
+        batchHistory=button(getString(R.string.ui_last_batch_results),false,()->{
             if (reopenBatchResults!=null) reopenBatchResults.run();
         });
         addSpaced(content,batchHistory,48,6);
@@ -584,9 +585,9 @@ public final class MergeActivity extends Activity {
 
     private void clearSelectedFiles() {
         if (busy || sources.isEmpty()) return;
-        new PatramDialog(this,style).setTitle("Clear selection?")
-                .setMessage("Remove the selected files and their editing draft. Original files and unsaved exports stay intact.")
-                .setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,i)->{
+        new PatramDialog(this,style).setTitle(getString(R.string.ui_clear_selection))
+                .setMessage(getString(R.string.ui_remove_the_selected_files_and_their_editing))
+                .setNegativeButton(getString(R.string.ui_cancel),null).setPositiveButton(getString(R.string.ui_clear),(d,i)->{
                     List<Source> removed=new ArrayList<>(sources);
                     sources.clear();
                     interruptedEdit=null;
@@ -612,55 +613,35 @@ public final class MergeActivity extends Activity {
     }
 
     private void addSpaced(LinearLayout parent, View view, int height, int space) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        if (height > 0) view.setMinimumHeight(dp(height));
-        params.topMargin = dp(space);
-        parent.addView(view, params);
+        ui.addSpaced(parent, view, height, space);
     }
 
     private int dp(float value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
+        return ui.dp(value);
     }
 
     private TextView text(String value, int size, int color) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        return view;
+        return ui.text(value, size, color);
     }
 
     private GradientDrawable background(int color, int radius) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(color);
-        shape.setCornerRadius(dp(radius));
-        return shape;
+        return ui.background(color, radius);
     }
 
     private Button button(String label, boolean primary, Runnable action) {
-        MaterialButton button = new MaterialButton(this);
-        button.setInsetTop(0);
-        button.setInsetBottom(0);
-        button.setBackgroundTintList(null);
-        button.setAllCaps(false);
-        button.setMinHeight(dp(PatramStyle.TOUCH));
-        button.setLetterSpacing(0);
-        button.setText(label);
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
-        button.setPadding(dp(4), 0, dp(4), 0);
-        int disabledText = style.disabled;
-        int disabledFill = style.inactive;
-        int[][] states = {{-android.R.attr.state_enabled}, {}};
-        button.setTextColor(new android.content.res.ColorStateList(states,
-                new int[]{disabledText, primary ? primaryLabel : GREEN}));
-        android.graphics.drawable.StateListDrawable fills = new android.graphics.drawable.StateListDrawable();
-        fills.addState(states[0], background(disabledFill, 18));
-        fills.addState(states[1], background(primary ? GREEN : control, 18));
-        button.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(dark ? 0x32ffffff : 0x24000000), fills, null));
-        button.setOnClickListener(view -> action.run());
-        return button;
+        return ui.button(label, primary, action);
+    }
+
+    private LinearLayout toolFields() {
+        return ui.toolFields();
+    }
+
+    private android.widget.CheckBox markCheck(LinearLayout fields,int label) {
+        return ui.markCheck(fields, label);
+    }
+
+    private void previewArea(LinearLayout fields, View canvas) {
+        ui.previewArea(fields, canvas);
     }
 
     private void render() {
@@ -679,13 +660,12 @@ public final class MergeActivity extends Activity {
         boolean singlePdf = !imageMode && sources.size() == 1;
         boolean canMerge = !imageMode && sources.size() >= 2;
         heading.setTextSize(singlePdf || canMerge || imageMode ? 19 : 24);
-        heading.setText(imageMode ? "Images to PDF" : canMerge ? sources.size()+" PDFs selected"
-                : singlePdf ? sources.get(0).name() : "Open a PDF");
-        description.setText(imageMode ? "Arrange your photos."
-                : canMerge ? "Ready to merge, batch or ZIP"
-                : singlePdf ? sources.get(0).pages() + (sources.get(0).pages()==1?" page · ":" pages · ")
-                    +android.text.format.Formatter.formatFileSize(this,sources.get(0).size())
-                : "Read, edit or convert.");
+        heading.setText(imageMode ? getString(R.string.ui_images_to_pdf) : canMerge ? getString(R.string.ui_selected_count, sources.size())
+                : singlePdf ? sources.get(0).name() : getString(R.string.ui_open_a_pdf));
+        description.setText(imageMode ? getString(R.string.ui_arrange_your_photos)
+                : canMerge ? getString(R.string.ui_ready_to_merge_batch_or_zip)
+                : singlePdf ? ui.pageSummary(sources.get(0).pages(),sources.get(0).size())
+                : getString(R.string.ui_read_edit_or_convert));
         themeButton.setEnabled(!busy);
         themeButton.setAlpha(busy ? .5f : 1f);
         finishImages.setVisibility(imageMode && !sources.isEmpty() ? View.VISIBLE : View.GONE);
@@ -701,7 +681,7 @@ public final class MergeActivity extends Activity {
             Source source = sources.get(index);
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(8), dp(8), dp(8), dp(8));
+            row.setPadding(dp(PatramStyle.GAP), dp(PatramStyle.GAP), dp(PatramStyle.GAP), dp(PatramStyle.GAP));
             row.setBackground(background(surface, 20));
             LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
             layout.bottomMargin = dp(6);
@@ -710,7 +690,7 @@ public final class MergeActivity extends Activity {
                 ImageView image = new ImageView(this);
                 image.setImageBitmap(source.thumbnail());
                 image.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                row.addView(image, new LinearLayout.LayoutParams(dp(36), dp(48)));
+                row.addView(image, new LinearLayout.LayoutParams(dp(36), dp(PatramStyle.TOUCH)));
             }
             TextView info = text((index + 1) + ". " + source.name()
                     + (imageMode ? "" : "\n" + source.pages() + (source.pages() == 1 ? " page" : " pages")), 13, INK);
@@ -742,17 +722,17 @@ public final class MergeActivity extends Activity {
             });
             row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
             if(expanded) {
-            addControl(row, "↑", "Move " + source.name() + " up", index > 0, () -> move(position, -1));
-            addControl(row, "↓", "Move " + source.name() + " down", index + 1 < sources.size(), () -> move(position, 1));
+            addControl(row, "↑", getString(R.string.ui_move_up, source.name()), index > 0, () -> move(position, -1));
+            addControl(row, "↓", getString(R.string.ui_move_down, source.name()), index + 1 < sources.size(), () -> move(position, 1));
             }
-            addControl(row, "×", "Remove " + source.name(), true, () -> {
+            addControl(row, "×", getString(R.string.ui_remove) + source.name(), true, () -> {
                 Source removed = sources.remove(position);
                 worker.execute(() -> inputsOnDisk.release(removed.file()));
                 status.setText(getString(R.string.source_removed, source.name()));
                 render();
             });
         }
-        choose.setText(imageMode ? "Back to PDFs" : sources.isEmpty() ? "＋  Select PDF" : managing ? "Done" : "Manage");
+        choose.setText(imageMode ? getString(R.string.ui_back_to_pdfs) : sources.isEmpty() ? getString(R.string.ui_select_pdf_label) : managing ? getString(R.string.ui_done) : getString(R.string.ui_manage));
         choose.setEnabled(!busy);
         filename.setEnabled(!busy);
         checkpoint();
@@ -761,7 +741,7 @@ public final class MergeActivity extends Activity {
     private void addControl(LinearLayout row, String symbol, String label, boolean available, Runnable action) {
         Button button = button(symbol, false, action);
         button.setContentDescription(label);
-        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(dp(48), dp(48));
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(dp(PatramStyle.TOUCH), dp(PatramStyle.TOUCH));
         layout.leftMargin = dp(3);
         row.addView(button, layout);
         setEnabled(button, !busy && available);
@@ -823,7 +803,7 @@ public final class MergeActivity extends Activity {
 
     private void runReported(String name,boolean repair,ReportJob job) {
         String suggested=repair ? name : singleOutputName(name);
-        startWork("Preparing export on this device…",true);
+        startWork(getString(R.string.ui_preparing_export_on_this_device),true);
         worker.execute(()->{
             File output=null;
             try {
@@ -891,9 +871,9 @@ public final class MergeActivity extends Activity {
 
     private void convertOffice(boolean workbook) {
         Source source = sources.get(0);
-        new PatramDialog(this,style).setTitle(workbook ? "PDF to Excel" : "PDF to Word")
+        new PatramDialog(this,style).setTitle(workbook ? getString(R.string.ui_pdf_to_excel) : getString(R.string.ui_pdf_to_word))
                 .setMessage(workbook ? R.string.excel_info : R.string.word_info)
-                .setNegativeButton("Cancel", null).setPositiveButton("Convert", (dialog, which) ->
+                .setNegativeButton(getString(R.string.ui_cancel), null).setPositiveButton(getString(R.string.ui_convert), (dialog, which) ->
                         runExport(workbook ? "converted.xlsx" : "converted.docx", source.pages(),
                                 (output, report) -> OfficeExports.convert(source.file(), workbook, output,
                                         () -> canceled, report))).show();
@@ -901,10 +881,10 @@ public final class MergeActivity extends Activity {
 
     private void chooseWebPage() {
         LinearLayout panel = toolFields();
-        EditText input = toolInput(panel, "HTTPS web address", "");
-        panel.addView(text("Loads the page over the internet with scripting disabled. Use Android's Save as PDF option.", 13, MUTED));
-        var dialog = new PatramDialog(this,style).setTitle("Web page to PDF").setView(panel)
-                .setNegativeButton("Cancel", null).setPositiveButton("Open", null).create();
+        EditText input = toolInput(panel, getString(R.string.ui_https_web_address), "");
+        panel.addView(text(getString(R.string.ui_loads_the_page_over_the_internet_with), 13, MUTED));
+        var dialog = new PatramDialog(this,style).setTitle(getString(R.string.ui_web_page_to_pdf)).setView(panel)
+                .setNegativeButton(getString(R.string.ui_cancel), null).setPositiveButton(getString(R.string.ui_open), null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             String url = input.getText().toString().trim();
@@ -916,7 +896,7 @@ public final class MergeActivity extends Activity {
                 dialog.dismiss();
                 previewWebPage(parsed.toASCIIString());
             } catch (java.net.URISyntaxException | IllegalArgumentException invalid) {
-                input.setError("Enter a valid HTTPS address.");
+                input.setError(getString(R.string.ui_enter_a_valid_https_address));
             }
         });
     }
@@ -953,13 +933,13 @@ public final class MergeActivity extends Activity {
                     .setMediaSize(orientation.getSelectedItemPosition()==1?size.asLandscape():size.asPortrait())
                     .setMinMargins(new PrintAttributes.Margins(mils,mils,mils,mils)).build();
             dialog.dismiss();
-            manager.print("Patram web page",web.createPrintDocumentAdapter("Web page"),attrs);
+            manager.print(getString(R.string.ui_patram_web_page),web.createPrintDocumentAdapter(getString(R.string.ui_web_page)),attrs);
         });
     }
 
     private void previewWebPage(String url) {
         var printManager = getSystemService(android.print.PrintManager.class);
-        if (printManager == null) { showStatusMessage("Android printing is unavailable on this device."); return; }
+        if (printManager == null) { showStatusMessage(getString(R.string.ui_android_printing_is_unavailable_on_this_device)); return; }
         var dialog = new android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar);
         LinearLayout panel = toolFields();
         panel.setBackgroundColor(PAPER);
@@ -976,10 +956,10 @@ public final class MergeActivity extends Activity {
         web.getSettings().setAllowContentAccess(false);
         web.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.getSettings().setBlockNetworkLoads(false);
-        TextView state = text("Loading web page…", 14, INK);
+        TextView state = text(getString(R.string.ui_loading_web_page), 14, INK);
         panel.addView(state);
         panel.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
-        Button save = button("Print / Save as PDF", true, () ->
+        Button save = button(getString(R.string.ui_print_save_as_pdf), true, () ->
                 webPrintOptions(web,printManager));
         save.setEnabled(false);
         boolean[] failed = {false};
@@ -1017,8 +997,8 @@ public final class MergeActivity extends Activity {
             }
         });
         panel.setPadding(0,0,0,0);
-        state.setPadding(dp(20),dp(14),dp(20),dp(10));
-        panel.addView(PatramDialog.actions(this, style, button("Close", false, dialog::dismiss), save));
+        state.setPadding(dp(PatramStyle.SECTION),dp(14),dp(PatramStyle.SECTION),dp(10));
+        panel.addView(PatramDialog.actions(this, style, button(getString(R.string.ui_close), false, dialog::dismiss), save));
         dialog.setContentView(panel);
         dialog.setOnDismissListener(ignored -> {
             web.stopLoading();
@@ -1137,19 +1117,19 @@ public final class MergeActivity extends Activity {
         int count = Math.max(first.pages(), second.pages());
         runExport("comparison.txt", count, (output, report) -> {
             StringBuilder summary = new StringBuilder();
-            summary.append("First PDF: ").append(first.pages()).append(" pages\nSecond PDF: ")
+            summary.append(getString(R.string.ui_first_pdf)).append(first.pages()).append(" pages\nSecond PDF: ")
                     .append(second.pages()).append(" pages\n\n");
             for (int page = 0; page < count && !canceled; page++) {
                 if (page>=first.pages() || page>=second.pages()) {
-                    summary.append("Page ").append(page+1).append(": ").append(getString(page>=first.pages()
+                    summary.append(getString(R.string.ui_page)).append(page+1).append(": ").append(getString(page>=first.pages()
                             ?R.string.compare_left_missing:R.string.compare_right_missing)).append('\n');
                     report.accept(page+1);
                     continue;
                 }
                 Bitmap a = PdfPreview.render(first.file(), page, 720, 900);
                 Bitmap b = PdfPreview.render(second.file(), page, 720, 900);
-                summary.append("Page ").append(page + 1).append(": ").append(a == null || b == null
-                        ? "Preview unavailable" : a.sameAs(b) ? "Same at preview resolution" : "Visually different").append('\n');
+                summary.append(getString(R.string.ui_page)).append(page + 1).append(": ").append(a == null || b == null
+                        ? getString(R.string.ui_preview_unavailable) : a.sameAs(b) ? getString(R.string.ui_same_at_preview_resolution) : getString(R.string.ui_visually_different)).append('\n');
                 if (a != null) a.recycle();
                 if (b != null) b.recycle();
                 report.accept(page + 1);
@@ -1160,15 +1140,15 @@ public final class MergeActivity extends Activity {
 
     private void grayscalePdf() {
         Source source = sources.get(0);
-        new PatramDialog(this,style).setTitle("Grayscale copy")
+        new PatramDialog(this,style).setTitle(getString(R.string.ui_grayscale_copy))
                 .setMessage(R.string.gray_modes)
-                .setNegativeButton("Cancel",null)
-                .setNeutralButton("Flatten", (d,b) -> grayscaleExport(source,true))
-                .setPositiveButton("Keep detail", (d,b) -> grayscaleExport(source,false)).show();
+                .setNegativeButton(getString(R.string.ui_cancel),null)
+                .setNeutralButton(getString(R.string.ui_flatten), (d,b) -> grayscaleExport(source,true))
+                .setPositiveButton(getString(R.string.ui_keep_detail), (d,b) -> grayscaleExport(source,false)).show();
     }
 
     private void grayscaleExport(Source source, boolean flatten) {
-        startWork("Preparing grayscale copy…",true);
+        startWork(getString(R.string.ui_preparing_grayscale_copy),true);
         progress.setIndeterminate(false);
         progress.setMax(source.pages());
         progress.setProgress(0);
@@ -1182,22 +1162,20 @@ public final class MergeActivity extends Activity {
                 if (flatten) PdfImages.grayscale(source.file(),output,() -> canceled,report);
                 else PdfGrayscale.write(source.file(),output,() -> canceled,report);
                 File ready=output;
-                Bitmap before=canceled ? null : PdfPreview.render(source.file(),0,1100,1500);
-                Bitmap after=canceled ? null : PdfPreview.render(ready,0,1100,1500);
-                runOnUiThread(() -> showComparison(source,ready,0,before,after,
-                        flatten ? "Flattened grayscale" : "Grayscale"));
+                runOnUiThread(() -> showComparison(source,ready,
+                        flatten ? getString(R.string.ui_flattened_grayscale) : getString(R.string.ui_grayscale)));
             } catch (IOException | RuntimeException failure) {
                 if (output!=null) output.delete();
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     boolean unsupported = failure instanceof PdfGrayscale.Unsupported && !canceled;
-                    if (unsupported) finishWork("This PDF needs a flattened copy.");
-                    else finishNotice(canceled ? "Conversion canceled." : "Could not convert this PDF. Your original is intact.");
+                    if (unsupported) finishWork(getString(R.string.ui_this_pdf_needs_a_flattened_copy));
+                    else finishNotice(canceled ? getString(R.string.ui_conversion_canceled) : getString(R.string.ui_could_not_convert_this_pdf_your_original));
                     if (unsupported && !isFinishing()) {
-                        new PatramDialog(this,style).setTitle("Flatten this copy?")
+                        new PatramDialog(this,style).setTitle(getString(R.string.ui_flatten_this_copy))
                                 .setMessage(R.string.gray_unsupported)
-                                .setNegativeButton("Cancel", null)
-                                .setPositiveButton("Flatten", (d,b) -> grayscaleExport(source,true)).show();
+                                .setNegativeButton(getString(R.string.ui_cancel), null)
+                                .setPositiveButton(getString(R.string.ui_flatten), (d,b) -> grayscaleExport(source,true)).show();
                     }
                 });
             }
@@ -1207,10 +1185,10 @@ public final class MergeActivity extends Activity {
     private void viewPdf(Source source) {
         File directory = new File(getFilesDir(), "reader");
         if (!directory.isDirectory() && !directory.mkdirs()) {
-            showStatusMessage("Could not prepare the PDF reader.");
+            showStatusMessage(getString(R.string.ui_could_not_prepare_the_pdf_reader));
             return;
         }
-        startWork("Opening reader…", false);
+        startWork(getString(R.string.ui_opening_reader), false);
         worker.execute(() -> {
             File snapshot = null;
             try {
@@ -1226,7 +1204,7 @@ public final class MergeActivity extends Activity {
                 });
             } catch (IOException | RuntimeException failure) {
                 if (snapshot != null) snapshot.delete();
-                runOnUiThread(() -> { if (!isDestroyed()) finishNotice("Could not open the PDF reader."); });
+                runOnUiThread(() -> { if (!isDestroyed()) finishNotice(getString(R.string.ui_could_not_open_the_pdf_reader)); });
             }
         });
     }
@@ -1307,6 +1285,7 @@ public final class MergeActivity extends Activity {
         LinearLayout panel=toolFields();
         EditText title=toolInput(panel,getString(R.string.book_label),entry==null?"":entry.title);
         EditText page=toolInput(panel,getString(R.string.book_dest),entry==null?"1":entry.page<0?"":String.valueOf(entry.page+1));
+        editHistory(panel,title,page);
         page.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         var dialog=new PatramDialog(this,style).setTitle(entry==null?R.string.book_add:R.string.book_edit)
                 .setView(panel).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,null).show();
@@ -1361,8 +1340,8 @@ public final class MergeActivity extends Activity {
     private void signPdf(Source source,List<PdfUtilities.Ink> prior) {
         List<String> saved=new ArrayList<>();
         LinearLayout fields = toolFields();
-        fields.addView(text("Draw a visual signature. The unfinished signature is saved privately on this device until you cancel or export. It does not create a digital certificate.", 14, INK));
-        EditText page = toolInput(fields, "Page number", prior.isEmpty()?"1":String.valueOf(prior.get(prior.size()-1).page()+1));
+        fields.addView(text(getString(R.string.ui_draw_a_visual_signature_the_unfinished_signature), 14, INK));
+        EditText page = toolInput(fields, getString(R.string.ui_page_number), prior.isEmpty()?"1":String.valueOf(prior.get(prior.size()-1).page()+1));
         android.graphics.Path strokes = new android.graphics.Path();
         android.graphics.Paint pen = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         pen.setColor(Color.BLACK);
@@ -1385,7 +1364,7 @@ public final class MergeActivity extends Activity {
             }
         };
         redrawStrokes.run();
-        Button undoStroke=button("Undo",false,()->{}),redoStroke=button("Redo",false,()->{});
+        Button undoStroke=button(getString(R.string.ui_undo),false,()->{}),redoStroke=button(getString(R.string.ui_redo),false,()->{});
         Runnable updateStrokes=()->{
             undoStroke.setEnabled(ink.length()>0);
             redoStroke.setEnabled(!redos.isEmpty());
@@ -1420,7 +1399,7 @@ public final class MergeActivity extends Activity {
             }
             @Override public boolean performClick() { super.performClick(); return true; }
         };
-        pad.setContentDescription("Signature drawing area");
+        pad.setContentDescription(getString(R.string.ui_signature_drawing_area));
         previewArea(fields, pad);
         LinearLayout strokeBar=new LinearLayout(this);
         strokeBar.addView(undoStroke,new LinearLayout.LayoutParams(0,-2,1));
@@ -1438,7 +1417,7 @@ public final class MergeActivity extends Activity {
             redrawStrokes.run(); updateStrokes.run(); pad.invalidate();
         });
         updateStrokes.run();
-        addSpaced(fields, button("Clear signature", false, () -> {
+        addSpaced(fields, button(getString(R.string.ui_clear_signature), false, () -> {
             if (ink.length()>0) redos.push(ink.toString());
             strokes.reset();
             ink.setLength(0);
@@ -1447,8 +1426,8 @@ public final class MergeActivity extends Activity {
         }), 48, 8);
         ScrollView signaturePanel=new ScrollView(this);
         signaturePanel.addView(fields);
-        var dialog = PatramDialog.preview(this, style).setTitle("Sign PDF").setView(signaturePanel)
-                .setNegativeButton("Cancel", null).setPositiveButton("Place signature", null).create();
+        var dialog = PatramDialog.preview(this, style).setTitle(getString(R.string.ui_sign_pdf)).setView(signaturePanel)
+                .setNegativeButton(getString(R.string.ui_cancel), null).setPositiveButton(getString(R.string.ui_place_signature), null).create();
         if (!prior.isEmpty()) dialog.setButton(AlertDialog.BUTTON_NEUTRAL,getString(R.string.ink_finish),(d,b)->{
             retainExportDraft();
             runExport("signed-copy.pdf",prior.size(),(out,report)->PdfUtilities.sign(source.file(),prior,out,()->canceled,report));
@@ -1465,9 +1444,9 @@ public final class MergeActivity extends Activity {
             try {
                 index = Integer.parseInt(page.getText().toString().trim()) - 1;
                 if (index < 0 || index >= source.pages()) throw new NumberFormatException();
-            } catch (NumberFormatException failure) { page.setError("Enter a page in this PDF."); return; }
+            } catch (NumberFormatException failure) { page.setError(getString(R.string.ui_enter_a_page_in_this_pdf)); return; }
             if (strokes.isEmpty() || pad.getWidth() == 0) {
-                page.setError("Draw your signature first.");
+                page.setError(getString(R.string.ui_draw_your_signature_first));
                 return;
             }
             android.graphics.RectF bounds = new android.graphics.RectF();
@@ -1504,7 +1483,7 @@ public final class MergeActivity extends Activity {
             commit.run();
         }));
         fields.addView(row);
-        fields.addView(slider,new LinearLayout.LayoutParams(-1,dp(48)));
+        fields.addView(slider,new LinearLayout.LayoutParams(-1,dp(PatramStyle.TOUCH)));
         slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
             private boolean tracking;
             public void onProgressChanged(android.widget.SeekBar bar,int progress,boolean user){
@@ -1559,29 +1538,6 @@ public final class MergeActivity extends Activity {
 
     // Size against the actual scroll viewport, after the title and action bar
     // have been measured. Recalculate on rotation, split screen and IME resize.
-    private void previewArea(LinearLayout fields, View canvas) {
-        fields.addView(canvas, new LinearLayout.LayoutParams(-1, dp(160)));
-        fields.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
-            if (canvas.getParent() != fields || !(fields.getParent() instanceof ScrollView scroll)) return;
-            int height = scroll.getHeight();
-            if (height <= 0) return;
-            // Keep the first control row fully visible below the page when space permits.
-            int reserved = canvas.getTop() + fields.getPaddingBottom();
-            for (int i=fields.indexOfChild(canvas)+1; i<fields.getChildCount(); i++) {
-                View control = fields.getChildAt(i);
-                if (control.getVisibility() == View.GONE) continue;
-                reserved += control.getBottom() - canvas.getBottom();
-                break;
-            }
-            int target = Math.max(dp(144), height - Math.min(reserved, height / 2));
-            var params = canvas.getLayoutParams();
-            if (params.height != target) {
-                params.height = target;
-                canvas.setLayoutParams(params);
-            }
-        });
-    }
-
     private void expandPreview(LinearLayout fields,View preview) {
         fields.addView(button(getString(R.string.edit_expand),false,()->{
             if(preview.getParent()!=fields) return;
@@ -1637,6 +1593,11 @@ public final class MergeActivity extends Activity {
                 redo.setEnabled(history.canRedo());
             });
         }
+        androidx.core.view.ViewCompat.addAccessibilityAction(view,getString(R.string.edit_crop),(v,args)->{
+            if(!view.loaded())return false;
+            coordinates(view.bounds(),view::manual);
+            return true;
+        });
         fields.addView(button(getString(R.string.edit_crop),false,()->{
             if(view.loaded()) coordinates(view.bounds(),view::manual);
         }));
@@ -1647,10 +1608,10 @@ public final class MergeActivity extends Activity {
     private void placeSignature(Source source,int index,Bitmap signature,List<PdfUtilities.Ink> prior) {
         List<String> saved=new ArrayList<>();
         MarkLayout.History history=new MarkLayout.History();
-        Button undo=button("Undo",false,()->{}),redo=button("Redo",false,()->{});
+        Button undo=button(getString(R.string.ui_undo),false,()->{}),redo=button(getString(R.string.ui_redo),false,()->{});
         Runnable syncHistory=()->{undo.setEnabled(history.canUndo());redo.setEnabled(history.canRedo());};
         LinearLayout fields = toolFields();
-        TextView hint = text("Loading page " + (index + 1) + "…", 14, INK);
+        TextView hint = text(getString(R.string.ui_loading_page) + (index + 1) + "…", 14, INK);
         fields.addView(hint);
         Bitmap[] previewPage = {null};
         android.graphics.RectF pageArea = new android.graphics.RectF();
@@ -1737,13 +1698,13 @@ public final class MergeActivity extends Activity {
         syncHistory.run();
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
-        var dialog = PatramDialog.preview(this, style).setTitle("Place signature").setView(scroll)
+        var dialog = PatramDialog.preview(this, style).setTitle(getString(R.string.ui_place_signature)).setView(scroll)
                 .setNegativeButton(android.R.string.cancel,null)
                 .setNeutralButton(R.string.ink_add,(d,b)->{
                     var next=new ArrayList<>(prior);
                     next.add(new PdfUtilities.Ink(index,signature,position));
                     signPdf(source,next);
-                }).setPositiveButton("Export",(d,b)->{
+                }).setPositiveButton(getString(R.string.ui_export),(d,b)->{
                     retainExportDraft();
                     var all=new ArrayList<>(prior);
                     all.add(new PdfUtilities.Ink(index,signature,position));
@@ -1794,7 +1755,7 @@ public final class MergeActivity extends Activity {
 
     private void printPdf(Source source) {
         android.print.PrintManager manager = getSystemService(android.print.PrintManager.class);
-        if (manager == null) { showStatusMessage("Printing is unavailable on this device."); return; }
+        if (manager == null) { showStatusMessage(getString(R.string.ui_printing_is_unavailable_on_this_device)); return; }
         manager.print(getString(R.string.app_name),
                 new PdfPrintAdapter(source.file(), source.pages(), getCacheDir(), worker), null);
     }
@@ -1851,20 +1812,21 @@ public final class MergeActivity extends Activity {
         boolean bookmark = tool.equals("Add bookmark");
         EditText first = protect || unlock
                 ? passwordInput(fields, protect ? R.string.protect_password : R.string.unlock_owner)
-                : toolInput(fields, bookmark ? "Bookmark title (same title updates page)" : getString(R.string.metadata_title),
+                : toolInput(fields, bookmark ? getString(R.string.ui_bookmark_title_same_title_updates_page) : getString(R.string.metadata_title),
                         metadata == null ? "" : metadata.title());
         EditText second = unlock ? null : protect ? passwordInput(fields,R.string.protect_confirm)
-                : toolInput(fields, bookmark ? "Page number" : getString(R.string.metadata_author),
+                : toolInput(fields, bookmark ? getString(R.string.ui_page_number) : getString(R.string.metadata_author),
                         bookmark ? "1" : metadata.author());
+        if(!protect && !unlock) editHistory(fields,first,second);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
         var dialog = new PatramDialog(this,style).setTitle(tool).setView(scroll)
-                .setNegativeButton("Cancel", null).setPositiveButton("Export", null).create();
+                .setNegativeButton(getString(R.string.ui_cancel), null).setPositiveButton(getString(R.string.ui_export), null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             String value = first.getText().toString();
             if ((protect || unlock || bookmark) && value.isEmpty()) {
-                first.setError(bookmark ? "Enter a bookmark title." : getString(R.string.protect_empty));
+                first.setError(bookmark ? getString(R.string.ui_enter_a_bookmark_title) : getString(R.string.protect_empty));
                 first.requestFocus();
                 return;
             }
@@ -1879,7 +1841,7 @@ public final class MergeActivity extends Activity {
                     int page = Integer.parseInt(extra.trim());
                     if (page < 1 || page > sources.get(0).pages()) throw new NumberFormatException();
                 } catch (NumberFormatException exception) {
-                    second.setError("Enter a page in this PDF.");
+                    second.setError(getString(R.string.ui_enter_a_page_in_this_pdf));
                     return;
                 }
             }
@@ -1899,7 +1861,7 @@ public final class MergeActivity extends Activity {
                 : error instanceof PdfUtilities.NotEncrypted ? R.string.unlock_plain
                 : error instanceof PdfInput.SignedDocument ? R.string.work_signed : R.string.unlock_failed;
         finishWork(getString(reason));
-        var dialog = new PatramDialog(this,style).setTitle("Remove password").setMessage(reason);
+        var dialog = new PatramDialog(this,style).setTitle(getString(R.string.ui_remove_password)).setMessage(reason);
         if (reason == R.string.unlock_wrong || reason == R.string.unlock_permission) {
             dialog.setNegativeButton(android.R.string.cancel,null)
                     .setPositiveButton(R.string.unlock_retry,(d,b) -> retry.run());
@@ -1937,7 +1899,7 @@ public final class MergeActivity extends Activity {
                 && data != null && data.getData() != null) {
             Uri uri = data.getData();
             String tool = directTool;
-            startWork("Reading PDF…", true);
+            startWork(getString(R.string.ui_reading_pdf), true);
             worker.execute(() -> {
                 try {
                     inputsOnDisk.release(directInput);
@@ -1946,18 +1908,18 @@ public final class MergeActivity extends Activity {
                     directInput = sourceFile;
                     runOnUiThread(() -> {
                         if (isDestroyed()) return;
-                        if (canceled) finishNotice("Reading canceled."); else finishWork("PDF ready.");
+                        if (canceled) finishNotice(getString(R.string.ui_reading_canceled)); else finishWork(getString(R.string.ui_pdf_ready));
                         if (!canceled) utilityDialog(tool, sourceFile);
                         else worker.execute(() -> inputsOnDisk.release(sourceFile));
                     });
                 } catch (IOException | RuntimeException exception) {
-                    runOnUiThread(() -> finishNotice(canceled ? "Reading canceled." : "Could not read this PDF (25 MB limit)."));
+                    runOnUiThread(() -> finishNotice(canceled ? getString(R.string.ui_reading_canceled) : getString(R.string.ui_could_not_read_this_pdf_25_mb)));
                 }
             });
         } else if (request == SAVE) {
             Workspace.Item output = exportQueue.pending();
             if (result == RESULT_OK && data != null && data.getData() != null && output != null) {
-                startWork("Saving the result…", false);
+                startWork(getString(R.string.ui_saving_the_result), false);
                 saveFile(output, data.getData());
             } else {
                 if (output==null) finishNotice(getString(R.string.export_missing));
@@ -1978,8 +1940,8 @@ public final class MergeActivity extends Activity {
         if (imageMode != images) switchInputMode();
         int fileLimit = images ? MAX_FILES : PDF_FILES;
         int byteLimit = images ? MAX_BYTES : PDF_BYTES;
-        String itemType = images ? "image" : "PDF";
-        startWork("Reading files…", true);
+        String itemType = getString(images ? R.string.ui_image_type : R.string.ui_pdf_type);
+        startWork(getString(R.string.ui_reading_files), true);
         progress.setIndeterminate(selected.size() == 1);
         progress.setMax(selected.size());
         progress.setProgress(0);
@@ -1993,7 +1955,7 @@ public final class MergeActivity extends Activity {
             for (int index = 0; index < selected.size() && !canceled; index++) {
                 Uri uri = selected.get(index);
                 if (existingCount + added.size() >= fileLimit) {
-                    issues.add("The selection is limited to " + fileLimit + " files.");
+                    issues.add(getResources().getQuantityString(R.plurals.ui_limit_files, fileLimit, fileLimit));
                     break;
                 }
                 int item = index + 1;
@@ -2010,10 +1972,10 @@ public final class MergeActivity extends Activity {
                 } catch (InputFiles.ReadCanceled exception) {
                     break;
                 } catch (InputFiles.SizeLimitExceeded exception) {
-                    issues.add(name + " exceeds the remaining space in the " + (byteLimit / 1048576) + " MB limit.");
+                    issues.add(getString(R.string.ui_limit_remaining, name, byteLimit / 1048576));
                     continue;
                 } catch (IOException | RuntimeException exception) {
-                    issues.add(name + " could not be read. Try a local copy.");
+                    issues.add(getString(R.string.ui_read_local, name));
                     continue;
                 }
                 boolean retained = false;
@@ -2035,7 +1997,7 @@ public final class MergeActivity extends Activity {
                             if (isDestroyed()) return;
                             if (canceled) {
                                 worker.execute(() -> inputsOnDisk.release(sourceFile));
-                                finishNotice("Import canceled. Your previous selection is still available.");
+                                finishNotice(getString(R.string.ui_import_canceled_your_previous_selection_is_still));
                                 return;
                             }
                             directTool = "Remove password";
@@ -2047,10 +2009,10 @@ public final class MergeActivity extends Activity {
                     issues.add(getString(sourceFile.length() > MAX_BYTES
                             ? R.string.unlock_too_large : R.string.unlock_separately, name));
                 } catch (PdfInput.UnsupportedFile exception) {
-                    issues.add(name + " is not a PDF. Choose a PDF file.");
+                    issues.add(getString(R.string.ui_invalid_pdf, name));
                 } catch (IOException | RuntimeException exception) {
-                    issues.add(name + (images ? " could not be opened. Choose a valid JPG or PNG."
-                            : " is damaged or has no readable pages. Try another copy."));
+                    Diagnostics.record(Diagnostics.Task.IMPORT,exception);
+                    issues.add(getString(images ? R.string.ui_import_image : R.string.ui_import_pdf, name));
                 } finally {
                     if (!retained) inputsOnDisk.release(sourceFile);
                 }
@@ -2061,7 +2023,7 @@ public final class MergeActivity extends Activity {
                     worker.execute(() -> {
                         for (Source item : added) inputsOnDisk.release(item.file());
                     });
-                    finishNotice("Import canceled. Your previous selection is still available.");
+                    finishNotice(getString(R.string.ui_import_canceled_your_previous_selection_is_still));
                     return;
                 }
                 sources.addAll(added);
@@ -2070,13 +2032,13 @@ public final class MergeActivity extends Activity {
                     if(!images) managing=false;
                     revealSelection();
                 }
-                String summary = sources.size() + " files selected.";
+                String summary = getResources().getQuantityString(R.plurals.ui_files_selected, sources.size(), sources.size());
                 finishNotice(issues.isEmpty() ? "" : summary + "\n" + String.join("\n", issues));
             });
         });
     }
 
-    private String displayName(Uri uri) { return DocumentAccess.displayName(getContentResolver(), uri, "Selected PDF"); }
+    private String displayName(Uri uri) { return DocumentAccess.displayName(getContentResolver(), uri, getString(R.string.ui_selected_pdf)); }
 
     private void showPageGrid(PageBoard.Mode mode,EditText range,android.widget.CheckBox separate,boolean reset) {
         boolean merge=mode==PageBoard.Mode.MERGE;
@@ -2162,8 +2124,8 @@ public final class MergeActivity extends Activity {
         panel.addView(historyRow);
         panel.addView(holder[0],new LinearLayout.LayoutParams(-1,0,1));
         panel.setPadding(0,0,0,0);
-        summary.setPadding(dp(20),dp(14),dp(20),dp(10));
-        historyRow.setPadding(dp(20),0,dp(20),dp(8));
+        summary.setPadding(dp(PatramStyle.SECTION),dp(14),dp(PatramStyle.SECTION),dp(10));
+        historyRow.setPadding(dp(PatramStyle.SECTION),0,dp(PatramStyle.SECTION),dp(PatramStyle.GAP));
         panel.addView(PatramDialog.actions(this, style,
                 button(getString(android.R.string.cancel),false,dialog::dismiss),apply));
         dialog.setContentView(panel);
@@ -2206,13 +2168,13 @@ public final class MergeActivity extends Activity {
         boolean rotate = tool.equals("Rotate");
         LinearLayout fields = new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
-        fields.setPadding(dp(20), 0, dp(20), dp(12));
+        fields.setPadding(dp(PatramStyle.SECTION), 0, dp(PatramStyle.SECTION), dp(PatramStyle.INSET));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
         TextView pageLabel = text("", 14, INK);
         fields.addView(pageLabel);
         PagePreviewView image = new PagePreviewView(this);
-        image.setContentDescription("Selected page preview");
+        image.setContentDescription(getString(R.string.ui_selected_page_preview));
         previewArea(fields, image);
         LinearLayout navigation = new LinearLayout(this);
         fields.addView(navigation);
@@ -2220,15 +2182,15 @@ public final class MergeActivity extends Activity {
         android.widget.Spinner angle = new android.widget.Spinner(this);
         int[] degrees = {0};
         var wantedPage = new java.util.concurrent.atomic.AtomicInteger();
-        fields.addView(button("Enlarge preview", false, () -> {
+        fields.addView(button(getString(R.string.ui_enlarge_preview), false, () -> {
             if (image.getDrawable() == null) return;
             PagePreviewView enlarged = new PagePreviewView(this);
             enlarged.setImageBitmap(((android.graphics.drawable.BitmapDrawable) image.getDrawable()).getBitmap());
             enlarged.angle(degrees[0]);
 
-            enlarged.setContentDescription("Enlarged page " + (current[0] + 1));
-            PatramDialog.preview(this, style).setTitle("Page " + (current[0] + 1))
-                    .setView(enlarged).setPositiveButton("Close", null).show();
+            enlarged.setContentDescription(getString(R.string.ui_enlarged_page) + (current[0] + 1));
+            PatramDialog.preview(this, style).setTitle(getString(R.string.ui_page) + (current[0] + 1))
+                    .setView(enlarged).setPositiveButton(getString(R.string.ui_close), null).show();
         }));
         Runnable showPage = () -> {
             int index = current[0];
@@ -2252,20 +2214,20 @@ public final class MergeActivity extends Activity {
                 });
             });
         };
-        fields.addView(text(split ? "Each comma-separated group becomes a PDF in the ZIP."
-                : remove ? "Choose pages to remove. Keep at least one page."
-                : extract ? "Select pages in the order you want to extract them."
-                : rotate ? "Preview the rotation on selected pages." : "List pages in the new order. Omit pages to remove them.", 14, INK));
-        EditText range = toolInput(fields, "Page numbers or ranges",
+        fields.addView(text(split ? getString(R.string.ui_each_comma_separated_group_becomes_a_pdf)
+                : remove ? getString(R.string.ui_choose_pages_to_remove_keep_at_least)
+                : extract ? getString(R.string.ui_select_pages_in_the_order_you_want)
+                : rotate ? getString(R.string.ui_preview_the_rotation_on_selected_pages) : getString(R.string.ui_list_pages_in_the_new_order_omit), 14, INK));
+        EditText range = toolInput(fields, getString(R.string.ui_page_numbers_or_ranges),
                 remove || extract ? "" : source.pages() == 1 ? "1" : split ? "1,2-" + source.pages() : "1-" + source.pages());
         TextView summary = text("", 14, GREEN);
         summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         addSpaced(fields, summary, 0, 8);
-        Button toggle = button("Select page", false, () -> {
+        Button toggle = button(getString(R.string.ui_select_page), false, () -> {
             try {
                 range.setText(PagePlan.toggle(range.getText().toString(), source.pages(), current[0]));
             } catch (IllegalArgumentException invalid) {
-                range.setError("Use valid, non-overlapping ranges to toggle a page.");
+                range.setError(getString(R.string.ui_use_valid_non_overlapping_ranges_to_toggle));
             }
         });
         if (!split) fields.addView(toggle);
@@ -2281,7 +2243,7 @@ public final class MergeActivity extends Activity {
         }
         if (split) {
             fields.addView(separate);
-            fields.addView(button("Split at regular intervals", false, () -> splitInterval(range, source.pages(), separate)));
+            fields.addView(button(getString(R.string.ui_split_at_regular_intervals), false, () -> splitInterval(range, source.pages(), separate)));
         }
         if (rotate) {
             android.widget.ArrayAdapter<String> options = new android.widget.ArrayAdapter<>(this,
@@ -2291,7 +2253,7 @@ public final class MergeActivity extends Activity {
         }
         AlertDialog dialog = PatramDialog.preview(this, style)
                 .setTitle(remove || extract ? tool : tool + " PDF").setView(scroll)
-                .setNegativeButton("Cancel", null).setPositiveButton("Export", null).create();
+                .setNegativeButton(getString(R.string.ui_cancel), null).setPositiveButton(getString(R.string.ui_export), null).create();
         if (restoring != null) {
             current[0]=restoring.number("draftPage",0);
             range.setText(restoring.get("draftRange"));
@@ -2318,14 +2280,14 @@ public final class MergeActivity extends Activity {
                 if (included) toggle.setText(getString(R.string.deselect_page_number, current[0] + 1));
                 if (rotate && included) degrees[0] = 90 * (angle.getSelectedItemPosition() + 1);
                 valid = !plan.output().isEmpty();
-                summary.setText(!valid ? "Keep at least one page."
-                        : zip ? plan.groups().size() + " PDF files in ZIP"
-                        : remove ? plan.selected().size() + " to remove · " + plan.output().size() + " remaining"
-                        : rotate ? plan.selected().size() + " to rotate · " + (included ? "Rotation shown" : "Unchanged")
-                        : plan.output().size() + " pages in output");
+                summary.setText(!valid ? getString(R.string.ui_keep_at_least_one_page)
+                        : zip ? getString(R.string.ui_zip_count, plan.groups().size())
+                        : remove ? getResources().getQuantityString(R.plurals.ui_remove_count, plan.selected().size(), plan.selected().size(), plan.output().size())
+                        : rotate ? getString(R.string.ui_rotate_count, plan.selected().size(), getString(included ? R.string.ui_rotation_shown : R.string.ui_unchanged))
+                        : getResources().getQuantityString(R.plurals.ui_output_count, plan.output().size(), plan.output().size()));
             } catch (IllegalArgumentException invalid) {
-                summary.setText(range.length() == 0 ? "Select a page or enter a range."
-                        : "Check page numbers (1–" + source.pages() + ")" + (zip ? "." : " and remove duplicates."));
+                summary.setText(range.length() == 0 ? getString(R.string.ui_select_a_page_or_enter_a_range)
+                        : getString(R.string.ui_check_page_numbers_1) + source.pages() + ")" + (zip ? "." : " and remove duplicates."));
             }
             image.angle(degrees[0]);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(valid);
@@ -2342,11 +2304,11 @@ public final class MergeActivity extends Activity {
         });
         for (int i = 0; i < 2; i++) {
             int step = i == 0 ? -1 : 1;
-            navigation.addView(button(i == 0 ? "Previous" : "Next", false, () -> {
+            navigation.addView(button(i == 0 ? getString(R.string.ui_previous) : getString(R.string.ui_next), false, () -> {
                 current[0] += step;
                 update.run();
                 showPage.run();
-            }), new LinearLayout.LayoutParams(0, dp(48), 1));
+            }), new LinearLayout.LayoutParams(0, dp(PatramStyle.TOUCH), 1));
         }
         update.run();
         showPage.run();
@@ -2360,14 +2322,14 @@ public final class MergeActivity extends Activity {
                 dialog.dismiss();
                 exportPages(tool, source, plan.groups(), plan.output(), zip, rotation);
             } catch (IllegalArgumentException exception) {
-                range.setError("Use page numbers from 1 to " + source.pages() + ", for example 1,3-5.");
+                range.setError(getString(R.string.ui_use_page_numbers_from_1_to) + source.pages() + ", for example 1,3-5.");
             }
         });
     }
 
     private void exportPages(String tool, Source source, List<List<Integer>> groups,
                              List<Integer> selected, boolean zip, int degrees) {
-        startWork(tool.equals("Rotate") ? "Rotating pages…" : "Preparing pages…", true);
+        startWork(tool.equals("Rotate") ? getString(R.string.ui_rotating_pages) : getString(R.string.ui_preparing_pages), true);
         worker.execute(() -> {
             File output = null;
             try {
@@ -2386,13 +2348,13 @@ public final class MergeActivity extends Activity {
                         + (zip ? ".zip" : ".pdf"))));
             } catch (IOException | RuntimeException exception) {
                 if (output != null) output.delete();
-                runOnUiThread(() -> finishNotice(canceled ? "Export canceled." : exception instanceof PdfInput.SignedDocument ? getString(R.string.work_signed) : "Export failed. Try another page selection."));
+                runOnUiThread(() -> finishNotice(canceled ? getString(R.string.ui_export_canceled) : exception instanceof PdfInput.SignedDocument ? getString(R.string.work_signed) : getString(R.string.ui_export_failed_try_another_page_selection)));
             }
         });
     }
 
     private void chooseCompression() {
-        new CompressionPanel(sources.get(0));
+        new CompressionPanel(ui, sources.get(0), workspaceDir, restoring);
     }
 
     private void showStatusMessage(String message) {
@@ -2407,6 +2369,7 @@ public final class MergeActivity extends Activity {
     private void nameArchive(List<PdfBatch.Entry> files,String initial) {
         var fields=toolFields();
         var name=toolInput(fields,getString(R.string.archive_name),initial);
+        editHistory(fields,name);
         var dialog=new PatramDialog(this,style).setTitle(R.string.archive_title)
                 .setView(fields).setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(R.string.archive_create,null).create();
@@ -2422,39 +2385,45 @@ public final class MergeActivity extends Activity {
 
     private void chooseBatch() {
         if (imageMode || sources.size() < 2) {
-            showStatusMessage("Select at least two PDFs, then open batch tools.");
+            showStatusMessage(getString(R.string.ui_select_at_least_two_pdfs_then_open));
             return;
         }
-        new PatramDialog(this,style).setTitle("Batch tools")
-                .setItems(new String[]{"Compress · Light", "Compress · Strong", "Number all pages", "Watermark all pages",
-                        getString(R.string.batch_gray),getString(R.string.batch_right),getString(R.string.batch_left),getString(R.string.batch_flip)},
-                        (dialog, index) -> {
-                            List<PdfBatch.Input> inputs = new ArrayList<>();
-                            for (Source file : sources) inputs.add(new PdfBatch.Input(file.name(), file.file()));
-                            if (index < 2) {
-                                var preset = PdfCompression.Preset.values()[index];
-                                startBatch(inputs, (sourceFile, output) ->
-                                        PdfCompression.write(sourceFile, preset, output, () -> canceled, page -> {}) >= 0);
-                            } else if(index<4) {
-                                configureBatchMark(inputs, index == 3);
-                            } else {
-                                startBatch(inputs,(input,output)->{
-                                    if(index==4) {
-                                        PdfInput.requireUnsigned(input);
-                                        PdfGrayscale.write(input,output,()->canceled,n->{});
-                                    }
-                                    else PdfBatch.rotate(input,output,index==5?90:index==6?270:180,()->canceled);
-                                    return true;
-                                });
-                            }
-                        }).setNegativeButton("Cancel", null).show();
+        List<PdfBatch.Input> inputs = new ArrayList<>();
+        for (Source file : sources) inputs.add(new PdfBatch.Input(file.name(), file.file()));
+        var menu = new java.util.LinkedHashMap<Integer,Runnable>();
+        for (var choice : CompressionChoice.values()) {
+            menu.put(choice.batchLabel, () -> startBatch(inputs, (input, output) ->
+                    PdfCompression.write(input, choice.preset, output, () -> canceled, page -> {}) >= 0));
+        }
+        menu.put(R.string.batch_number, () -> configureBatchMark(inputs,false));
+        menu.put(R.string.batch_watermark, () -> configureBatchMark(inputs,true));
+        menu.put(R.string.batch_gray, () -> startBatch(inputs, (input, output) -> {
+            PdfInput.requireUnsigned(input);
+            PdfGrayscale.write(input,output,()->canceled,n->{});
+            return true;
+        }));
+        menu.put(R.string.batch_right, () -> rotateBatch(inputs,90));
+        menu.put(R.string.batch_left, () -> rotateBatch(inputs,270));
+        menu.put(R.string.batch_flip, () -> rotateBatch(inputs,180));
+        var labels = menu.keySet().stream().map(this::getString).toArray(String[]::new);
+        var actions = new ArrayList<>(menu.values());
+        new PatramDialog(this,style).setTitle(R.string.batch_menu)
+                .setItems(labels,(dialog,index) -> actions.get(index).run())
+                .setNegativeButton(android.R.string.cancel,null).show();
+    }
+
+    private void rotateBatch(List<PdfBatch.Input> inputs, int degrees) {
+        startBatch(inputs,(input,output) -> {
+            PdfBatch.rotate(input,output,degrees,()->canceled);
+            return true;
+        });
     }
 
     private void configureBatchMark(List<PdfBatch.Input> inputs, boolean watermark) {
         LinearLayout fields = toolFields();
-        EditText value = toolInput(fields, watermark ? "Watermark text" : "Starting number per PDF", watermark ? "" : "1");
-        var dialog = new PatramDialog(this,style).setTitle(watermark ? "Batch watermark" : "Batch page numbers")
-                .setView(fields).setNegativeButton("Cancel", null).setPositiveButton("Run batch", null).create();
+        EditText value = toolInput(fields, watermark ? getString(R.string.ui_watermark_text) : getString(R.string.ui_starting_number_per_pdf), watermark ? "" : "1");
+        var dialog = new PatramDialog(this,style).setTitle(watermark ? getString(R.string.ui_batch_watermark) : getString(R.string.ui_batch_page_numbers))
+                .setView(fields).setNegativeButton(getString(R.string.ui_cancel), null).setPositiveButton(getString(R.string.ui_run_batch), null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             String label = value.getText().toString().trim();
@@ -2463,7 +2432,7 @@ public final class MergeActivity extends Activity {
                 start = watermark ? 1 : Integer.parseInt(label);
                 if (start < 1) throw new NumberFormatException();
             } catch (NumberFormatException exception) {
-                value.setError("Enter a positive whole number.");
+                value.setError(getString(R.string.ui_enter_a_positive_whole_number));
                 return;
             }
             if (watermark && !PdfMarks.supportsText(label)) {
@@ -2493,10 +2462,10 @@ public final class MergeActivity extends Activity {
                               boolean fresh) {
         if (busy) return;
         if (fresh && !batchResults.isEmpty()) {
-            new PatramDialog(this,style).setTitle("Replace last batch?")
-                    .setMessage("This removes previous batch results. Save them first in Last batch results if you need them.")
-                    .setNegativeButton("Keep batch",null)
-                    .setPositiveButton("Replace", (d,b) -> {
+            new PatramDialog(this,style).setTitle(getString(R.string.ui_replace_last_batch))
+                    .setMessage(getString(R.string.ui_this_removes_previous_batch_results_save_them))
+                    .setNegativeButton(getString(R.string.ui_keep_batch),null)
+                    .setPositiveButton(getString(R.string.ui_replace), (d,b) -> {
                         PdfBatch.delete(batchResults);
                         batchResults.clear();
                         processBatch(inputs,operation,indices,true);
@@ -2507,7 +2476,7 @@ public final class MergeActivity extends Activity {
             batchResults = new ArrayList<>();
             reopenBatchResults = null;
         }
-        startWork("Processing batch on this device…", true);
+        startWork(getString(R.string.ui_processing_batch_on_this_device), true);
         progress.setIndeterminate(false);
         progress.setMax(indices.size());
         progress.setProgress(0);
@@ -2523,19 +2492,19 @@ public final class MergeActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isDestroyed() || canceled) {
                         PdfBatch.delete(results);
-                        finishNotice("Batch canceled.");
+                        finishNotice(getString(R.string.ui_batch_canceled));
                         return;
                     }
                     batchResults.removeIf(entry -> indices.contains(entry.index()));
                     batchResults.addAll(results);
                     batchResults.sort(java.util.Comparator.comparingInt(PdfBatch.Entry::index));
                     reopenBatchResults = () -> showBatchResults(inputs, operation);
-                    finishWork("Batch finished. Review results.");
+                    finishWork(getString(R.string.ui_batch_finished_review_results));
                     showBatchResults(inputs, operation);
                 });
             } catch (IOException | RuntimeException exception) {
                 runOnUiThread(() -> {
-                    finishNotice(canceled ? "Batch canceled." : "Could not finish the batch.");
+                    finishNotice(canceled ? getString(R.string.ui_batch_canceled) : getString(R.string.ui_could_not_finish_the_batch));
 
                 });
             }
@@ -2547,28 +2516,28 @@ public final class MergeActivity extends Activity {
         LinearLayout fields = toolFields();
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
-        var dialog = new PatramDialog(this,style).setTitle("Batch results").setView(scroll)
-                .setNegativeButton("Close", null).create();
+        var dialog = new PatramDialog(this,style).setTitle(getString(R.string.ui_batch_results)).setView(scroll)
+                .setNegativeButton(getString(R.string.ui_close), null).create();
         List<PdfBatch.Entry> snapshot = new ArrayList<>(batchResults);
         int successes = 0;
         for (PdfBatch.Entry entry : snapshot) {
-            fields.addView(text(entry.name() + " · " + (entry.output() != null ? "Ready" : entry.issue()), 14, INK));
+            fields.addView(text(entry.name() + " · " + (entry.output() != null ? getString(R.string.ui_ready) : entry.issue()), 14, INK));
             if (entry.output() != null) {
                 successes++;
-                fields.addView(button("Save PDF", false, () -> {
+                fields.addView(button(getString(R.string.ui_save_pdf), false, () -> {
                     dialog.dismiss();
                     runExport("batch-" + (entry.index() + 1) + ".pdf", 1, (output, report) ->
                             Files.copy(entry.output().toPath(), output.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING));
                 }));
             } else if (operation!=null && "Processing failed".equals(entry.issue())) {
-                fields.addView(button("Retry this file", false, () -> {
+                fields.addView(button(getString(R.string.ui_retry_this_file), false, () -> {
                     dialog.dismiss();
                     processBatch(inputs, operation, java.util.Collections.singletonList(entry.index()), false);
                 }));
             }
         }
         if (successes > 0) {
-            fields.addView(button("Save successful PDFs as ZIP", true, () -> {
+            fields.addView(button(getString(R.string.ui_save_successful_pdfs_as_zip), true, () -> {
                 dialog.dismiss();
                 nameArchive(snapshot,"patram-batch");
             }));
@@ -2648,9 +2617,9 @@ public final class MergeActivity extends Activity {
 
     private void chooseImageLayout() {
         LinearLayout fields = toolFields();
-        android.widget.Spinner paper = toolChoice(fields, "Paper size", "A4", "US Letter");
-        android.widget.Spinner orientation = toolChoice(fields, "Orientation", "Portrait", "Landscape");
-        android.widget.Spinner margin = toolChoice(fields, "Margins", "Standard", "None");
+        android.widget.Spinner paper = toolChoice(fields, getString(R.string.ui_paper_size), "A4", "US Letter");
+        android.widget.Spinner orientation = toolChoice(fields, getString(R.string.ui_orientation), getString(R.string.ui_portrait), getString(R.string.ui_landscape));
+        android.widget.Spinner margin = toolChoice(fields, getString(R.string.ui_margins), getString(R.string.ui_standard), getString(R.string.ui_none));
         if (restoring != null) {
             paper.setSelection(restoring.number("draftPaper",0));
             orientation.setSelection(restoring.number("draftOrientation",0));
@@ -2683,8 +2652,8 @@ public final class MergeActivity extends Activity {
         }
         ScrollView review=new ScrollView(this);
         review.addView(fields);
-        AlertDialog layout = PatramDialog.preview(this, style).setTitle("Images to PDF").setView(review)
-                .setNegativeButton("Cancel", null).setPositiveButton("Create PDF", (dialog, button) -> {
+        AlertDialog layout = PatramDialog.preview(this, style).setTitle(getString(R.string.ui_images_to_pdf)).setView(review)
+                .setNegativeButton(getString(R.string.ui_cancel), null).setPositiveButton(getString(R.string.ui_create_pdf), (dialog, button) -> {
                     var size = paper.getSelectedItemPosition() == 0
                             ? com.tom_roush.pdfbox.pdmodel.common.PDRectangle.A4
                             : com.tom_roush.pdfbox.pdmodel.common.PDRectangle.LETTER;
@@ -2707,13 +2676,6 @@ public final class MergeActivity extends Activity {
         layout.show();
     }
 
-    private LinearLayout toolFields() {
-        LinearLayout fields = new LinearLayout(this);
-        fields.setOrientation(LinearLayout.VERTICAL);
-        fields.setPadding(dp(20), dp(8), dp(20), dp(8));
-        return fields;
-    }
-
     private android.widget.Spinner toolChoice(LinearLayout fields, String label, String... values) {
         TextView caption = text(label+"  ▾", 14, GREEN);
         caption.setPadding(dp(4),dp(10),0,dp(6));
@@ -2734,6 +2696,50 @@ public final class MergeActivity extends Activity {
         return picker;
     }
 
+    private void editHistory(LinearLayout panel,EditText... inputs) {
+        var bar=new LinearLayout(this);
+        var back=button(getString(R.string.ui_undo),false,()->{});
+        var forward=button(getString(R.string.ui_redo),false,()->{});
+        for(var b:List.of(back,forward)) bar.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+        panel.addView(bar);
+        record Edit(EditText field,String value){}
+        class History {
+            boolean stepping;
+            final java.util.ArrayDeque<Edit> past=new java.util.ArrayDeque<>(),future=new java.util.ArrayDeque<>();
+            void sync(){back.setEnabled(!past.isEmpty());forward.setEnabled(!future.isEmpty());}
+            void step(java.util.ArrayDeque<Edit> from,java.util.ArrayDeque<Edit> to){
+                if(from.isEmpty()) return;
+                Edit e=from.pop();
+                var input=e.field();
+                to.push(new Edit(input,input.getText().toString()));
+                stepping=true;
+                try {
+                    input.setText(e.value());
+                    input.setSelection(input.length());
+                    input.requestFocus();
+                } finally {stepping=false;sync();}
+            }
+        }
+        var h=new History();
+        back.setOnClickListener(v->h.step(h.past,h.future));
+        forward.setOnClickListener(v->h.step(h.future,h.past));
+        h.sync();
+        for(var input:inputs) input.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){
+                if(h.stepping) return;
+                h.future.clear();
+                if(s.length()>16384 || s.length()-count+after>16384) h.past.clear();
+                else {
+                    h.past.push(new Edit(input,s.toString()));
+                    if(h.past.size()>40)h.past.removeLast();
+                }
+                h.sync();
+            }
+            public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(android.text.Editable s){}
+        });
+    }
+
     private EditText toolInput(LinearLayout fields, String label, String initial) {
         TextInputLayout wrapper = new TextInputLayout(this);
         wrapper.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
@@ -2745,7 +2751,7 @@ public final class MergeActivity extends Activity {
         input.setText(initial);
         wrapper.addView(input, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(8);
+        params.topMargin = dp(PatramStyle.GAP);
         fields.addView(wrapper, params);
         return input;
     }
@@ -2757,7 +2763,7 @@ public final class MergeActivity extends Activity {
 
     private void pagePresets(LinearLayout fields, EditText range, int count, boolean reverse,
                              java.util.function.IntSupplier current) {
-        fields.addView(button("Page selection options", false, () -> {
+        fields.addView(button(getString(R.string.ui_page_selection_options), false, () -> {
             List<String> choices = new ArrayList<>();
             if (current != null) choices.add("Current page");
             choices.add("All");
@@ -2765,7 +2771,7 @@ public final class MergeActivity extends Activity {
             if (count > 1) choices.add("Even");
             if (reverse && count > 1) choices.add("Reverse");
             choices.add("Clear");
-            new PatramDialog(this,style).setTitle("Select pages")
+            new PatramDialog(this,style).setTitle(getString(R.string.ui_select_pages))
                     .setItems(choices.toArray(new String[0]), (d, i) -> {
                         String choice = choices.get(i);
                         range.setText(switch (choice) {
@@ -2779,17 +2785,17 @@ public final class MergeActivity extends Activity {
 
     private void splitInterval(EditText range, int count, android.widget.CheckBox separate) {
         LinearLayout fields = toolFields();
-        EditText size = toolInput(fields, "Pages per PDF", "1");
+        EditText size = toolInput(fields, getString(R.string.ui_pages_per_pdf), "1");
         size.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        var dialog = new PatramDialog(this,style).setTitle("Split at regular intervals")
-                .setView(fields).setPositiveButton("Apply", null).setNegativeButton("Cancel", null).show();
+        var dialog = new PatramDialog(this,style).setTitle(getString(R.string.ui_split_at_regular_intervals))
+                .setView(fields).setPositiveButton(getString(R.string.ui_apply), null).setNegativeButton(getString(R.string.ui_cancel), null).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
                 range.setText(PagePlan.blocks(count, Integer.parseInt(size.getText().toString())));
                 separate.setChecked(true);
                 dialog.dismiss();
             } catch (IllegalArgumentException invalid) {
-                size.setError("Enter a number from 1 to " + count);
+                size.setError(getString(R.string.ui_enter_a_number_from_1_to) + count);
             }
         });
     }
@@ -2797,8 +2803,8 @@ public final class MergeActivity extends Activity {
     private void chooseVisualCrop() {
         Source source = sources.get(0);
         LinearLayout fields = toolFields();
-        fields.addView(text("Drag the corners to resize. Drag inside to move. Shaded content is hidden, not permanently deleted.", 13, MUTED));
-        TextView pageLabel = text("Loading preview…", 14, INK);
+        fields.addView(text(getString(R.string.ui_drag_the_corners_to_resize_drag_inside), 13, MUTED));
+        TextView pageLabel = text(getString(R.string.ui_loading_preview), 14, INK);
         fields.addView(pageLabel);
         CropSelectionView selection = new CropSelectionView(this);
         previewArea(fields, selection);
@@ -2850,8 +2856,8 @@ public final class MergeActivity extends Activity {
         fields.addView(text(getString(R.string.crop_help), 12, MUTED));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
-        AlertDialog dialog = PatramDialog.preview(this, style).setTitle("Crop PDF")
-                .setView(scroll).setNegativeButton("Cancel", null).setPositiveButton("Export crop", null).create();
+        AlertDialog dialog = PatramDialog.preview(this, style).setTitle(getString(R.string.ui_crop_pdf))
+                .setView(scroll).setNegativeButton(getString(R.string.ui_cancel), null).setPositiveButton(getString(R.string.ui_export_crop), null).create();
         if (restoring != null) {
             range.setText(restoring.get("draftRange"));
             page[0]=restoring.number("draftPage",0);
@@ -2893,13 +2899,13 @@ public final class MergeActivity extends Activity {
                         size[0]=dimensions[0]; size[1]=dimensions[1];
                         showCrop.run();
                     }
-                    pageLabel.setText(bitmap == null ? "Preview unavailable. Try another PDF." : "Page " + (index + 1) + " of " + source.pages());
+                    pageLabel.setText(bitmap == null ? getString(R.string.ui_preview_unavailable_try_another_pdf) : getString(R.string.ui_page_of, index+1, source.pages()));
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(ready[0]);
                 });
             });
         };
-        navigation.addView(button("Previous", false, () -> { if (page[0] > 0) { page[0]--; load.run(); } }), new LinearLayout.LayoutParams(0, -2, 1));
-        navigation.addView(button("Next", false, () -> { if (page[0] < source.pages()-1) { page[0]++; load.run(); } }), new LinearLayout.LayoutParams(0, -2, 1));
+        navigation.addView(button(getString(R.string.ui_previous), false, () -> { if (page[0] > 0) { page[0]--; load.run(); } }), new LinearLayout.LayoutParams(0, -2, 1));
+        navigation.addView(button(getString(R.string.ui_next), false, () -> { if (page[0] < source.pages()-1) { page[0]++; load.run(); } }), new LinearLayout.LayoutParams(0, -2, 1));
         fields.addView(navigation, 3);
 
         dialog.setOnDismissListener(ignored -> { closed[0]=true; selection.release(); });
@@ -2908,8 +2914,8 @@ public final class MergeActivity extends Activity {
             if (!ready[0]) return;
             java.util.LinkedHashSet<Integer> selected = new java.util.LinkedHashSet<>();
             try { for (var group : PdfPages.ranges(range.getText().toString(), source.pages())) selected.addAll(group); }
-            catch (IllegalArgumentException exception) { range.setError("Use pages 1 to " + source.pages()); return; }
-            if (selected.isEmpty()) { range.setError("Choose at least one page."); return; }
+            catch (IllegalArgumentException exception) { range.setError(getString(R.string.ui_use_pages_1_to) + source.pages()); return; }
+            if (selected.isEmpty()) { range.setError(getString(R.string.ui_choose_at_least_one_page)); return; }
             var choices=plan.selected(selected);
             if (choices.isEmpty()) { range.setError(getString(R.string.crop_no_changes)); return; }
             retainExportDraft();
@@ -2922,7 +2928,7 @@ public final class MergeActivity extends Activity {
 
     private void chooseForm() {
         Source source = sources.get(0);
-        startWork("Reading form fields…", true);
+        startWork(getString(R.string.ui_reading_form_fields), true);
         worker.execute(() -> {
             try {
                 List<PdfEdits.Field> fields = PdfEdits.fields(source.file());
@@ -2930,14 +2936,14 @@ public final class MergeActivity extends Activity {
                     if (isDestroyed()) return;
                     boolean wasCanceled = canceled;
                     if (wasCanceled || fields.isEmpty()) {
-                        finishNotice(wasCanceled ? "Canceled." : "No editable text fields or checkboxes found.");
+                        finishNotice(wasCanceled ? getString(R.string.ui_canceled) : getString(R.string.ui_no_editable_text_fields_or_checkboxes_found));
                         return;
                     }
                     finishWork("");
                     editForm(source,fields);
                 });
             } catch (IOException | RuntimeException exception) {
-                runOnUiThread(() -> finishNotice("Could not open this form. Choose a readable, unsigned PDF."));
+                runOnUiThread(() -> finishNotice(getString(R.string.ui_could_not_open_this_form_choose_a)));
             }
         });
     }
@@ -2945,6 +2951,7 @@ public final class MergeActivity extends Activity {
     private void editForm(Source source,List<PdfEdits.Field> fields) {
         LinearLayout panel=toolFields();
         panel.addView(text(getString(R.string.form_review),14,INK));
+        List<EditText> editable=new ArrayList<>();
         List<java.util.function.Supplier<String>> inputs=new ArrayList<>();
         for (var field: fields) {
             if (field.checkbox()) {
@@ -2955,10 +2962,12 @@ public final class MergeActivity extends Activity {
                 inputs.add(()->Boolean.toString(box.isChecked()));
             } else {
                 EditText input=toolInput(panel,field.name(),field.value());
+                editable.add(input);
                 input.setSaveEnabled(false);
                 inputs.add(()->input.getText().toString());
             }
         }
+        if(!editable.isEmpty()) editHistory(panel,editable.toArray(new EditText[0]));
         ScrollView scroll=new ScrollView(this);
         scroll.addView(panel);
         var dialog=new PatramDialog(this,style).setTitle(R.string.form_title).setView(scroll)
@@ -3026,13 +3035,6 @@ public final class MergeActivity extends Activity {
         });
     }
 
-    private android.widget.CheckBox markCheck(LinearLayout fields,int label) {
-        var box=new com.google.android.material.checkbox.MaterialCheckBox(this);
-        box.setText(label);
-        fields.addView(box);
-        return box;
-    }
-
     private void chooseMarks(String tool) { chooseMarks(tool,null); }
     private void chooseMarks(String tool,WatermarkImage photo) {
         Source source = sources.get(0);
@@ -3043,9 +3045,9 @@ public final class MergeActivity extends Activity {
         LinearLayout fields = toolFields();
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
-        EditText range = toolInput(fields, "Pages (for example 1,3-5)", source.pages() == 1 ? "1" : "1-" + source.pages());
+        EditText range = toolInput(fields, getString(R.string.ui_pages_for_example_1_3_5), source.pages() == 1 ? "1" : "1-" + source.pages());
         pagePresets(fields, range, source.pages(), false, null);
-        EditText value = jpg || photo!=null ? null : toolInput(fields, textMark ? "Text" : "Starting number", textMark ? "" : "1");
+        EditText value = jpg || photo!=null ? null : toolInput(fields, textMark ? getString(R.string.ui_text) : getString(R.string.ui_starting_number), textMark ? "" : "1");
         if (textMark && photo==null) fields.addView(text(getString(R.string.mark_languages), 13, MUTED));
         var resolution=jpg ? toolChoice(fields,getString(R.string.jpg_resolution),"72 dpi","150 dpi","200 dpi","300 dpi","600 dpi") : null;
         var quality=jpg ? toolChoice(fields,getString(R.string.jpg_quality),"60%","75%","85%","95%","100%") : null;
@@ -3064,13 +3066,13 @@ public final class MergeActivity extends Activity {
         var bold=styled ? markCheck(fields,R.string.mark_bold) : null;
         var italic=styled ? markCheck(fields,R.string.mark_italic) : null;
         var repeat=watermark ? markCheck(fields,R.string.mark_tiles) : null;
-        EditText size = addText ? toolInput(fields, "Font size (points)", "16") : null;
-        android.widget.Spinner position = jpg ? null : toolChoice(fields, "Position",
-                "Bottom center", "Bottom left", "Bottom right", "Center", "Top left", "Top center", "Top right");
-        android.widget.Spinner opacity = watermark ? toolChoice(fields, "Opacity", "25%", "50%", "75%", "100%") : null;
+        EditText size = addText ? toolInput(fields, getString(R.string.ui_font_size_points), "16") : null;
+        android.widget.Spinner position = jpg ? null : toolChoice(fields, getString(R.string.ui_position),
+                getString(R.string.ui_bottom_center), getString(R.string.ui_bottom_left), getString(R.string.ui_bottom_right), getString(R.string.ui_center), getString(R.string.ui_top_left), getString(R.string.ui_top_center), getString(R.string.ui_top_right));
+        android.widget.Spinner opacity = watermark ? toolChoice(fields, getString(R.string.ui_opacity), "25%", "50%", "75%", "100%") : null;
         if (watermark) position.setSelection(3);
         AlertDialog dialog = new PatramDialog(this,style).setTitle(tool).setView(scroll)
-                .setNegativeButton("Cancel", null).setPositiveButton(jpg ? "Export" : getString(R.string.mark_next), null).create();
+                .setNegativeButton(getString(R.string.ui_cancel), null).setPositiveButton(jpg ? getString(R.string.ui_export) : getString(R.string.mark_next), null).create();
         if (restoring != null) {
             range.setText(restoring.get("draftRange"));
             if (styled) {
@@ -3116,7 +3118,7 @@ public final class MergeActivity extends Activity {
                 for (List<Integer> group : PdfPages.ranges(range.getText().toString(), source.pages())) pages.addAll(group);
                 if (new java.util.HashSet<>(pages).size() != pages.size()) throw new IllegalArgumentException();
             } catch (IllegalArgumentException exception) {
-                range.setError("List each page only once, from 1 to " + source.pages() + ".");
+                range.setError(getString(R.string.ui_list_each_page_only_once_from_1) + source.pages() + ".");
                 return;
             }
             if (jpg) {
@@ -3135,7 +3137,7 @@ public final class MergeActivity extends Activity {
                 start = textMark ? 1 : Integer.parseInt(label);
                 if (start < 1) throw new NumberFormatException();
             } catch (NumberFormatException exception) {
-                value.setError("Enter a positive whole number.");
+                value.setError(getString(R.string.ui_enter_a_positive_whole_number));
                 return;
             }
             if (textMark && photo==null && !PdfMarks.supportsText(label)) {
@@ -3153,7 +3155,7 @@ public final class MergeActivity extends Activity {
                     fontSize = Integer.parseInt(size.getText().toString().trim());
                     if (fontSize < 6 || fontSize > 96) throw new NumberFormatException();
                 } catch (NumberFormatException exception) {
-                    size.setError("Enter 6 to 96 points.");
+                    size.setError(getString(R.string.ui_enter_6_to_96_points));
                     return;
                 }
             }
@@ -3211,14 +3213,14 @@ public final class MergeActivity extends Activity {
         }
         java.util.concurrent.atomic.AtomicInteger generation = new java.util.concurrent.atomic.AtomicInteger();
         java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
-        TextView status = text("Preparing preview…", 14, INK);
+        TextView status = text(getString(R.string.ui_preparing_preview), 14, INK);
         fields.addView(status);
         MarkLayout.History history = new MarkLayout.History();
         history.record(settings);
         android.widget.SeekBar sizeControl=new android.widget.SeekBar(this);
         android.widget.SeekBar alphaControl=new android.widget.SeekBar(this);
-        Button undo=button("Undo",false,()->{});
-        Button redo=button("Redo",false,()->{});
+        Button undo=button(getString(R.string.ui_undo),false,()->{});
+        Button redo=button(getString(R.string.ui_redo),false,()->{});
         Runnable syncHistory=()->{
             undo.setEnabled(history.canUndo());
             redo.setEnabled(history.canRedo());
@@ -3231,8 +3233,8 @@ public final class MergeActivity extends Activity {
         previewArea(fields, previewView);
         ScrollView scroll = new ScrollView(this); scroll.addView(fields);
         expandPreview(fields,previewView);
-        AlertDialog dialog = PatramDialog.preview(this, style).setTitle(design.numbering()?getString(R.string.mark_numbering):watermark ? "Adjust watermark" : "Adjust text")
-                .setView(scroll).setNegativeButton("Cancel", null).setPositiveButton("Review PDF", null).create();
+        AlertDialog dialog = PatramDialog.preview(this, style).setTitle(design.numbering()?getString(R.string.mark_numbering):watermark ? getString(R.string.ui_adjust_watermark) : getString(R.string.ui_adjust_text))
+                .setView(scroll).setNegativeButton(getString(R.string.ui_cancel), null).setPositiveButton(getString(R.string.ui_review_pdf), null).create();
         track(dialog,w -> {
             w.put("draft",design.numbering()?"Adjust numbers":watermark ? "Adjust watermark" : "Adjust text");
             if (photo!=null) w.put("draftImage",photo.file().getName());
@@ -3273,8 +3275,8 @@ public final class MergeActivity extends Activity {
             });
         };
         LinearLayout navigation=new LinearLayout(this);
-        Button previous=button("Previous",false,()->{});
-        Button next=button("Next",false,()->{});
+        Button previous=button(getString(R.string.ui_previous),false,()->{});
+        Button next=button(getString(R.string.ui_next),false,()->{});
         Runnable browse=()->{
             previous.setEnabled(current[0]>0);
             next.setEnabled(current[0]+1<pages.size());
@@ -3290,14 +3292,14 @@ public final class MergeActivity extends Activity {
         TextView sizeLabel=text("",14,INK);
         TextView opacityLabel=text("",14,INK);
         fields.addView(sizeLabel);
-        sizeControl.setContentDescription(photo==null ? "Text size" : getString(R.string.mark_image_scale));
+        sizeControl.setContentDescription(photo==null ? getString(R.string.ui_text_size) : getString(R.string.mark_image_scale));
         sizeControl.setMax(114);
-        fields.addView(sizeControl,new LinearLayout.LayoutParams(-1,dp(48)));
+        fields.addView(sizeControl,new LinearLayout.LayoutParams(-1,dp(PatramStyle.TOUCH)));
         alphaControl.setMax(95);
         if (watermark) {
             fields.addView(opacityLabel);
-            alphaControl.setContentDescription("Watermark opacity");
-            fields.addView(alphaControl,new LinearLayout.LayoutParams(-1,dp(48)));
+            alphaControl.setContentDescription(getString(R.string.ui_watermark_opacity));
+            fields.addView(alphaControl,new LinearLayout.LayoutParams(-1,dp(PatramStyle.TOUCH)));
         }
         Runnable update=()->{
             sizeLabel.setText(photo==null ? getString(R.string.mark_size,Math.round(settings[2])) : getString(R.string.mark_image_value,Math.round(settings[2]*100/120)));
@@ -3330,22 +3332,26 @@ public final class MergeActivity extends Activity {
             update.run();
         };
         previewView.syncRotation=sync;
-        fields.addView(button(getString(R.string.edit_position),false,()->
-                coordinates(new float[]{settings[0],settings[1]},p->{
+        Runnable exactPosition=()->coordinates(new float[]{settings[0],settings[1]},p->{
                     settings[0]=p[0]; settings[1]=p[1];
                     commit.run(); sync.run();
-                })));
+                });
+        fields.addView(button(getString(R.string.edit_position),false,exactPosition));
+        androidx.core.view.ViewCompat.addAccessibilityAction(previewView,getString(R.string.edit_position),(v,args)->{
+            exactPosition.run();
+            return true;
+        });
         undo.setOnClickListener(v->{history.step(-1,settings);sync.run();});
         redo.setOnClickListener(v->{history.step(1,settings);sync.run();});
         LinearLayout actions=new LinearLayout(this);
         actions.addView(undo,new LinearLayout.LayoutParams(0,-2,1));
         actions.addView(redo,new LinearLayout.LayoutParams(0,-2,1));
-        actions.addView(button("Reset position",false,()->{
+        actions.addView(button(getString(R.string.ui_reset_position),false,()->{
             settings[0]=initialX; settings[1]=initialY; commit.run(); update.run();
         }),new LinearLayout.LayoutParams(0,-2,1.6f));
         fields.addView(actions);
         sync.run();
-        fields.addView(text("Placement applies to all selected pages. Long text is fitted to each page.",12,MUTED));
+        fields.addView(text(getString(R.string.ui_placement_applies_to_all_selected_pages_long),12,MUTED));
         dialog.setOnDismissListener(ignored -> {closed.set(true);generation.incrementAndGet();previewView.release();});
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
@@ -3360,30 +3366,30 @@ public final class MergeActivity extends Activity {
     }
 
     private void previewMarkedExport(String name, int page, ExportJob job) {
-        startWork("Preparing placement preview…", true);
+        startWork(getString(R.string.ui_preparing_placement_preview), true);
         worker.execute(() -> {
             File output = null;
             try {
                 output = File.createTempFile("placement-", ".pdf", workspaceDir);
                 job.write(output, ignored -> {});
-                if (canceled) { output.delete(); runOnUiThread(() -> finishNotice("Canceled.")); return; }
+                if (canceled) { output.delete(); runOnUiThread(() -> finishNotice(getString(R.string.ui_canceled))); return; }
                 Bitmap bitmap = PdfPreview.render(output, page, 1200, 1600);
                 File result = output;
                 runOnUiThread(() -> {
-                    if (isDestroyed() || canceled) { result.delete(); if (bitmap != null) bitmap.recycle(); finishNotice("Canceled."); return; }
-                    if (bitmap == null) { result.delete(); finishNotice("Preview unavailable. Try another PDF."); return; }
+                    if (isDestroyed() || canceled) { result.delete(); if (bitmap != null) bitmap.recycle(); finishNotice(getString(R.string.ui_canceled)); return; }
+                    if (bitmap == null) { result.delete(); finishNotice(getString(R.string.ui_preview_unavailable_try_another_pdf)); return; }
                     Workspace draft=exportingEdit;
                     keepOutput(result, singleOutputName(name));
-                    finishWork("Review placement before saving.");
+                    finishWork(getString(R.string.ui_review_placement_before_saving));
                     ImageView image = new ImageView(this);
                     image.setImageBitmap(bitmap);
                     image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                    image.setContentDescription("PDF placement preview, page " + (page + 1));
-                    AlertDialog review = PatramDialog.preview(this, style).setTitle("Review · Page " + (page + 1))
-                            .setView(image).setNegativeButton("Keep for later", null)
+                    image.setContentDescription(getString(R.string.ui_pdf_placement_preview_page) + (page + 1));
+                    AlertDialog review = PatramDialog.preview(this, style).setTitle(getString(R.string.ui_review_page) + (page + 1))
+                            .setView(image).setNegativeButton(getString(R.string.ui_keep_for_later), null)
                             .setPositiveButton(R.string.export_options, (dialog, which) -> exportActions(exportQueue.pending(),"")).create();
                     if (draft!=null) {
-                        review.setButton(AlertDialog.BUTTON_NEUTRAL,"Edit again",(d,b) -> {
+                        review.setButton(AlertDialog.BUTTON_NEUTRAL,getString(R.string.ui_edit_again),(d,b) -> {
                             resumeDraft(draft);
                             if (trackedEditor!=null && trackedEditor.isShowing()) {
                                 removeOutput(result);
@@ -3396,7 +3402,7 @@ public final class MergeActivity extends Activity {
                 });
             } catch (IOException | RuntimeException exception) {
                 if (output != null) output.delete();
-                runOnUiThread(() -> finishNotice(canceled ? "Canceled." : "Could not prepare preview. Your original is intact."));
+                runOnUiThread(() -> finishNotice(canceled ? getString(R.string.ui_canceled) : getString(R.string.ui_could_not_prepare_preview_your_original_is)));
             }
         });
     }
@@ -3418,7 +3424,7 @@ public final class MergeActivity extends Activity {
         String suggested = exactName || name.equals("repaired.pdf") || name.equals("unlocked.pdf")
                 || name.startsWith("batch-") || name.equals("patram-batch.zip")
                 ? name : singleOutputName(name);
-        startWork("Preparing export on this device…", true);
+        startWork(getString(R.string.ui_preparing_export_on_this_device), true);
         progress.setMax(count);
         progress.setProgress(0);
         worker.execute(() -> {
@@ -3439,20 +3445,27 @@ public final class MergeActivity extends Activity {
                     runOnUiThread(() -> unlockFailure(exception,retryUnlock));
                     return;
                 }
+                if (!canceled) Diagnostics.record(Diagnostics.Task.EXPORT, exception);
                 String message = exception instanceof PdfInput.SignedDocument
                         ? getString(R.string.work_signed)
                         : exception instanceof OfficeExports.NoSelectableText
-                        ? "No selectable text was found. Scanned pages need OCR before this conversion."
+                        ? getString(R.string.ui_no_selectable_text_was_found_scanned_pages)
                         : exception instanceof PdfImages.CropLimit ? getString(R.string.photo_limit)
                         : exception instanceof PdfImages.PngSizeLimit
-                        ? "This PNG exceeds the 16-megapixel full-resolution limit. Choose a smaller PNG or a JPG."
-                        : "Export failed. Try another file or fewer pages. Your originals are intact.";
-                runOnUiThread(() -> finishNotice(canceled ? "Export canceled." : message));
+                        ? getString(R.string.ui_this_png_exceeds_the_16_megapixel_full)
+                        : getString(R.string.ui_export_failed_try_another_file_or_fewer);
+                runOnUiThread(() -> finishNotice(canceled ? getString(R.string.ui_export_canceled) : message));
             }
         });
     }
 
     private AlertDialog compressionDialog;
+
+    void compressionOpened(AlertDialog dialog) { compressionDialog = dialog; }
+
+    void compressionClosed(AlertDialog dialog) {
+        if (compressionDialog == dialog) compressionDialog = null;
+    }
 
     private void dismissCompression() {
         if (compressionDialog != null) {
@@ -3461,248 +3474,22 @@ public final class MergeActivity extends Activity {
         }
     }
 
-    private final class CompressionPanel {
-        private final Source source;
-        private final LinearLayout fields = toolFields();
-        private final TextView size = text("", 24, INK);
-        private final TextView savings = text("", 15, GREEN);
-        private final ProgressBar spinner = new ProgressBar(MergeActivity.this, null,
-                android.R.attr.progressBarStyleHorizontal);
-        private final android.widget.RadioGroup levels = new android.widget.RadioGroup(MergeActivity.this);
-        private final android.widget.RadioButton[] choices = new android.widget.RadioButton[3];
-        private final android.widget.CheckBox flatten;
-        private final Button preview;
-        private final AlertDialog dialog;
-        private volatile int generation;
-        private File prepared;
-        private int page;
-        private int level = 1;
-
-        CompressionPanel(Source source) {
-            this.source = source;
-            var card = toolFields();
-            card.setBackground(background(style.control, 22));
-            card.setPadding(dp(18), dp(16), dp(18), dp(16));
-            var filename = text(source.name(), 16, INK);
-            filename.setMaxLines(2);
-            filename.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-            card.addView(filename);
-            size.setTypeface(Typeface.DEFAULT_BOLD);
-            size.setPadding(0, dp(8), 0, dp(6));
-            card.addView(size);
-            savings.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            card.addView(savings);
-            spinner.setIndeterminate(true);
-            card.addView(spinner);
-            fields.addView(card);
-            var heading = text(getString(R.string.compression_level), 17, INK);
-            heading.setTypeface(Typeface.DEFAULT_BOLD);
-            heading.setPadding(0, dp(20), 0, dp(6));
-            fields.addView(heading);
-            int[] labels = {R.string.compression_basic, R.string.compression_recommended, R.string.compression_extreme};
-            for (int i = 0; i < choices.length; i++) {
-                var choice = new com.google.android.material.radiobutton.MaterialRadioButton(MergeActivity.this);
-                choices[i] = choice;
-                choice.setId(View.generateViewId());
-                choice.setText(labels[i]);
-                choice.setTextColor(INK);
-                choice.setTextSize(16);
-                choice.setPadding(dp(8), dp(12), dp(8), dp(12));
-                var params = new LinearLayout.LayoutParams(-1, -2);
-                params.bottomMargin = dp(8);
-                levels.addView(choice, params);
-            }
-            fields.addView(levels);
-            flatten = markCheck(fields, R.string.compact_try);
-            var warning = text(getString(R.string.compact_warning), 14, MUTED);
-            fields.addView(warning);
-            warning.setVisibility(View.GONE);
-            preview = button(getString(R.string.compression_preview), false, this::review);
-            addSpaced(fields, preview, 48, 10);
-            var scroll = new ScrollView(MergeActivity.this);
-            scroll.addView(fields);
-            dialog = PatramDialog.preview(MergeActivity.this, style).setTitle(R.string.compression_title)
-                    .setView(scroll).setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.compression_save, null).create();
-            dialog.setOnDismissListener(d -> {
-                discard();
-                if (compressionDialog == dialog) compressionDialog = null;
-            });
-            compressionDialog = dialog;
-            dialog.show();
-            dialog.getButton(-1).setOnClickListener(v -> save());
-            levels.setOnCheckedChangeListener((group, id) -> {
-                for (int i = 0; i < choices.length; i++) {
-                    boolean selected = id == choices[i].getId();
-                    if (selected) level = i;
-                    var tile = background(selected ? style.control : style.surface, 18);
-                    tile.setStroke(dp(selected ? 2 : 1), selected ? GREEN : style.outline);
-                    choices[i].setBackground(tile);
-                }
-                flatten.setVisibility(level == 2 ? View.VISIBLE : View.GONE);
-                if (level != 2 && flatten.isChecked()) flatten.setChecked(false);
-                else estimate();
-            });
-            flatten.setOnCheckedChangeListener((box, checked) -> {
-                warning.setVisibility(checked ? View.VISIBLE : View.GONE);
-                estimate();
-            });
-            levels.check(choices[level].getId());
-        }
-
-        private void discard() {
-            generation++;
-            File old = prepared;
-            prepared = null;
-            if (old != null) old.delete();
-        }
-
-        private String bytes(long length) {
-            return android.text.format.Formatter.formatFileSize(MergeActivity.this, length);
-        }
-
-        private void estimate() {
-            discard();
-            int ticket = generation;
-            boolean raster = flatten.isChecked();
-            var preset = PdfCompression.Preset.values()[level];
-            dialog.getButton(-1).setEnabled(false);
-            preview.setVisibility(View.GONE);
-            spinner.setVisibility(View.VISIBLE);
-            size.setText(getString(R.string.compression_original, bytes(source.size())));
-            savings.setText(R.string.compression_busy);
-            fields.postDelayed(() -> {
-                if (ticket != generation || !dialog.isShowing() || isDestroyed()) return;
-                worker.execute(() -> prepare(ticket, preset, raster));
-            }, 180);
-        }
-
-        private void prepare(int ticket, PdfCompression.Preset preset, boolean raster) {
-            if (generation != ticket) return;
-            File output = null;
-            int reason = R.string.compression_problem;
-            try {
-                output = File.createTempFile("compressed-", ".pdf", workspaceDir);
-                java.util.function.BooleanSupplier stop = () -> generation != ticket;
-                java.util.function.IntConsumer progress = n -> {
-                    if (n % 5 == 0 || n == source.pages()) runOnUiThread(() -> {
-                        if (!stop.getAsBoolean()) savings.setText(getString(R.string.compression_page, n, source.pages()));
-                    });
-                };
-                int changed = raster ? PdfImages.compactCopy(source.file(), output, stop, progress)
-                        : PdfCompression.write(source.file(), preset, output, stop, progress);
-                if (changed >= 0 && output.length() > 0 && output.length() < source.size()) {
-                    File verified = output;
-                    runOnUiThread(() -> ready(ticket, verified, changed));
-                    return;
-                }
-                reason = R.string.compression_unchanged;
-            } catch (PdfCompression.SignedPdfException | PdfInput.SignedDocument signed) {
-                reason = R.string.compression_signed;
-            } catch (OutOfMemoryError memory) {
-                reason = R.string.compression_memory;
-            } catch (IOException | RuntimeException failure) {
-                // The original stays untouched. Discard any partial output below.
-            }
-            if (output != null) output.delete();
-            int message = reason;
-            runOnUiThread(() -> {
-                if (ticket != generation || !dialog.isShowing()) return;
-                spinner.setVisibility(View.GONE);
-                savings.setText(message);
-            });
-        }
-
-        private void ready(int ticket, File file, int changed) {
-            if (ticket != generation || !dialog.isShowing() || isDestroyed() || isFinishing()) {
-                file.delete();
-                return;
-            }
-            prepared = file;
-            page = changed;
-            spinner.setVisibility(View.GONE);
-            size.setText(getString(R.string.compression_sizes, bytes(source.size()), bytes(file.length())));
-            savings.setText(getString(R.string.compression_savings,
-                    100.0 * (source.size() - file.length()) / source.size(), bytes(source.size() - file.length())));
-            dialog.getButton(-1).setEnabled(true);
-            preview.setVisibility(View.VISIBLE);
-            preview.setEnabled(true);
-        }
-
-        private void review() {
-            File file = prepared;
-            if (file == null) return;
-            int ticket = generation, index = page;
-            preview.setEnabled(false);
-            worker.execute(() -> {
-                Bitmap before = PdfPreview.render(source.file(), index, 1100, 1500);
-                Bitmap after = generation == ticket ? PdfPreview.render(file, index, 1100, 1500) : null;
-                runOnUiThread(() -> {
-                    if (generation != ticket || isDestroyed() || !dialog.isShowing()) return;
-                    preview.setEnabled(true);
-                    var view = comparisonPanel(getString(R.string.compression_result), index, before, after, size.getText().toString());
-                    PatramDialog.preview(MergeActivity.this, style).setTitle(R.string.compression_preview)
-                            .setView(view).setNegativeButton(android.R.string.cancel, null)
-                            .setPositiveButton(R.string.compression_save, (d, b) -> save()).show();
-                });
-            });
-        }
-
-        private void save() {
-            if (prepared == null) return;
-            File file = prepared;
-            prepared = null;
-            keepOutput(file, source.name().replaceFirst("(?i)\\.pdf$", "") + "-compressed.pdf");
-            dialog.dismiss();
-            openSavePicker();
-        }
-    }
-
-
-    private void showComparison(Source source, File output, int page, Bitmap before, Bitmap after, String mode) {
+    private void showComparison(Source source, File output, String mode) {
         if (isDestroyed() || canceled) {
             output.delete();
-            if (before != null) before.recycle();
-            if (after != null) after.recycle();
-            finishNotice("Processing canceled.");
+            finishNotice(getString(R.string.ui_processing_canceled));
             return;
         }
         keepOutput(output, source.name().replaceFirst("(?i)\\.pdf$", "") + "-grayscale.pdf");
         String summary = getString(R.string.gray_sizes,android.text.format.Formatter.formatFileSize(this,source.size()),
                         android.text.format.Formatter.formatFileSize(this,output.length()));
         finishWork(summary);
-        ScrollView scroll = comparisonPanel(mode, page, before, after, summary);
-        PatramDialog.preview(this, style).setTitle(mode).setView(scroll)
-                .setNegativeButton("Keep for later", null)
+        var comparison = new PageComparison(ui, source, output, 0, mode, summary);
+        var review = PatramDialog.preview(this, style).setTitle(mode).setView(comparison.scroll)
+                .setNegativeButton(getString(R.string.ui_keep_for_later), null)
                 .setNeutralButton(R.string.export_options,(d,b)->exportActions(exportQueue.pending(),""))
-                .setPositiveButton("Save PDF", (dialog, button) -> openSavePicker()).show();
-    }
-
-    private ScrollView comparisonPanel(String mode, int page, Bitmap before, Bitmap after, String summary) {
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(20), dp(8), dp(20), dp(8));
-        panel.addView(text(summary, 14, INK));
-        if (before != null && after != null) {
-            TextView label = text(mode + " · Page " + (page + 1), 14, INK);
-            panel.addView(label);
-            ImageView image = new ImageView(this);
-            image.setImageBitmap(after);
-            image.setContentDescription(label.getText());
-            previewArea(panel, image);
-            boolean[] original = {false};
-            panel.addView(button("Switch original / result", false, () -> {
-                original[0] = !original[0];
-                image.setImageBitmap(original[0] ? before : after);
-                label.setText(getString(R.string.preview_mode, original[0] ? getString(R.string.preview_original) : mode, page + 1));
-                image.setContentDescription(label.getText());
-            }));
-        } else {
-            panel.addView(text("Page preview unavailable.", 14, MUTED));
-        }
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(panel);
-        return scroll;
+                .setPositiveButton(getString(R.string.ui_save_pdf), (dialog, button) -> openSavePicker()).create();
+        comparison.open(review);
     }
 
     private void offerOutput(File output, String name) {
@@ -3798,13 +3585,13 @@ public final class MergeActivity extends Activity {
         if (base.isEmpty()) {
             managing=true;
             render();
-            filename.setError("Enter a filename.");
+            filename.setError(getString(R.string.ui_enter_a_filename));
             filename.requestFocus();
             return;
         }
         String outputName = base + ".pdf";
         List<Source> ordered = new ArrayList<>(sources);
-        startWork("Merging " + ordered.size() + " PDFs on this device…", true);
+        startWork(getString(R.string.ui_merging) + ordered.size() + " PDFs on this device…", true);
         worker.execute(() -> {
             File output = null;
             try {
@@ -3817,31 +3604,32 @@ public final class MergeActivity extends Activity {
                 runOnUiThread(() -> offerOutput(verified, outputName));
             } catch (IOException | RuntimeException exception) {
                 if (output != null) output.delete();
-                runOnUiThread(() -> finishNotice(canceled ? "Merge canceled. Your selected PDFs are still available."
+                if (!canceled) Diagnostics.record(Diagnostics.Task.MERGE, exception);
+                runOnUiThread(() -> finishNotice(canceled ? getString(R.string.ui_merge_canceled_your_selected_pdfs_are_still)
                         : exception instanceof PdfInput.SignedDocument ? getString(R.string.work_signed_merge)
-                        : "Merge failed. Try again or remove a file and retry. Your originals are intact."));
+                        : getString(R.string.ui_merge_failed_try_again_or_remove_a)));
             }
         });
     }
 
-    private void openSavePicker() {
+    void openSavePicker() {
         var item=exportQueue.pending();
         if (item==null || !item.file().isFile() || item.file().length()!=item.size()) {
             showStatusMessage(getString(R.string.export_missing));
             return;
         }
-        beginWork("Choose where to save the result…");
+        beginWork(getString(R.string.ui_choose_where_to_save_the_result));
         try {
             startActivityForResult(DocumentAccess.create(exportQueue.pending().name()), SAVE);
         } catch (RuntimeException exception) {
-            finishNotice("The save picker could not open. Try saving again.");
+            finishNotice(getString(R.string.ui_the_save_picker_could_not_open_try));
         }
     }
 
     private void saveFile(Workspace.Item item, Uri destination) {
         File output = item.file();
         if (!"content".equals(destination.getScheme())) {
-            finishNotice("Unable to save here. Check Unsaved exports.");
+            finishNotice(getString(R.string.ui_unable_to_save_here_check_unsaved_exports));
             return;
         }
         workMessage(getString(R.string.saving_verified));
@@ -3853,31 +3641,32 @@ public final class MergeActivity extends Activity {
                     if (isDestroyed() || isFinishing()) return;
                     if (result != ExportFile.Result.VERIFIED) {
                         saveProblem(result == ExportFile.Result.UNREADABLE
-                                ? "The file was written, but this location did not allow verification. Check the saved file before discarding your recovery copy."
-                                : "The saved file does not match the export. Try a different location.");
+                                ? getString(R.string.ui_the_file_was_written_but_this_location)
+                                : getString(R.string.ui_the_saved_file_does_not_match_the));
                         return;
                     }
                     removeOutput(output);
-                    finishWork("Saved " + label);
+                    finishWork(getString(R.string.ui_saved) + label);
                     String mime = ExportFile.mime(item.name());
-                    new PatramDialog(this,style).setTitle("File saved")
+                    new PatramDialog(this,style).setTitle(getString(R.string.ui_file_saved))
                             .setMessage(label + " · " + android.text.format.Formatter.formatFileSize(this, item.size()))
-                            .setNegativeButton("Done", null)
-                            .setNeutralButton("Share", (d,b) -> useExport(destination, mime, true))
-                            .setPositiveButton("Open", (d,b) -> useExport(destination, mime, false)).show();
+                            .setNegativeButton(getString(R.string.ui_done), null)
+                            .setNeutralButton(getString(R.string.ui_share), (d,b) -> useExport(destination, mime, true))
+                            .setPositiveButton(getString(R.string.ui_open), (d,b) -> useExport(destination, mime, false)).show();
                 });
             } catch (IOException | RuntimeException failure) {
-                runOnUiThread(() -> saveProblem("Saving failed. The destination may contain a partial file."));
+                Diagnostics.record(Diagnostics.Task.SAVE, failure);
+                runOnUiThread(() -> saveProblem(getString(R.string.ui_saving_failed_the_destination_may_contain_a)));
             }
         });
     }
 
     private void saveProblem(String message) {
         if (isDestroyed() || isFinishing()) return;
-        finishWork("Recovery copy kept in Unsaved exports.");
-        new PatramDialog(this,style).setTitle("Export kept")
+        finishWork(getString(R.string.ui_recovery_copy_kept_in_unsaved_exports));
+        new PatramDialog(this,style).setTitle(getString(R.string.ui_export_kept))
                 .setMessage(message + "\n\nYour result is in Unsaved exports.")
-                .setNegativeButton("Keep for later", null)
+                .setNegativeButton(getString(R.string.ui_keep_for_later), null)
                 .setNeutralButton(R.string.export_options,(d,b)->exportActions(exportQueue.pending(),""))
                 .setPositiveButton(R.string.export_retry, (d,b) -> openSavePicker()).show();
     }
@@ -3986,11 +3775,10 @@ public final class MergeActivity extends Activity {
         List<Source> retained = new ArrayList<>(sources);
         retained.addAll(pdfSources);
         retained.addAll(imageSources);
-        worker.execute(() -> {
+        worker.finish(() -> {
             for (Source item : retained) inputsOnDisk.retain(item.file());
             inputsOnDisk.close();
         });
-        worker.shutdown();
         super.onDestroy();
     }
 }

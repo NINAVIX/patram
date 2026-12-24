@@ -35,6 +35,25 @@ final class PatramDialog extends MaterialAlertDialogBuilder {
     }
 
     private final boolean fullscreen;
+    private CharSequence previewTitle;
+    private View previewBody;
+
+    @Override public PatramDialog setTitle(int id) {
+        return setTitle(getContext().getText(id));
+    }
+
+    @Override public PatramDialog setTitle(CharSequence title) {
+        if (fullscreen) previewTitle = title;
+        else super.setTitle(title);
+        return this;
+    }
+
+    @Override public PatramDialog setView(View view) {
+        if (fullscreen) previewBody = view;
+        // Let AlertDialog detect text editors and configure the input method.
+        super.setView(view);
+        return this;
+    }
 
     private void configurePreview() {
 
@@ -59,24 +78,25 @@ final class PatramDialog extends MaterialAlertDialogBuilder {
 
     // Retain the dialog's actual buttons so validation, export and dismiss listeners survive.
     private void layoutPreview(androidx.appcompat.app.AlertDialog dialog) {
-        FrameLayout body = dialog.findViewById(androidx.appcompat.R.id.custom);
-        TextView heading = dialog.findViewById(androidx.appcompat.R.id.alertTitle);
-        if (body == null || heading == null) return;
+        var body = new FrameLayout(dialog.getContext());
+        if (previewBody.getParent() instanceof ViewGroup parent) parent.removeView(previewBody);
+        body.addView(previewBody,new FrameLayout.LayoutParams(-1,-1));
+        var heading = new TextView(dialog.getContext());
+        heading.setText(previewTitle);
+        androidx.core.view.ViewCompat.setAccessibilityHeading(heading,true);
         var panel = new LinearLayout(dialog.getContext());
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundColor(colors.canvas);
-        ((ViewGroup) heading.getParent()).removeView(heading);
-        heading.setPadding(px(20), px(14), px(20), px(10));
+        heading.setPadding(px(PatramStyle.SECTION), px(14), px(PatramStyle.SECTION), px(10));
         heading.setTextSize(21);
         heading.setTypeface(Typeface.DEFAULT_BOLD);
         heading.setTextColor(colors.ink);
-        heading.setMaxLines(1);
+        heading.setMaxLines(2);
         heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
         panel.addView(heading, new LinearLayout.LayoutParams(-1,-2));
-        ((ViewGroup) body.getParent()).removeView(body);
         if (body.getChildAt(0) instanceof ScrollView scroll) {
             if (scroll.getChildAt(0) instanceof LinearLayout fields) {
-                fields.setPadding(px(20),px(8),px(20),px(8));
+                fields.setPadding(px(PatramStyle.SECTION),px(PatramStyle.GAP),px(PatramStyle.SECTION),px(PatramStyle.GAP));
                 spaceControls(fields);
                 for (int i=0;i<fields.getChildCount();i++) {
                     if (fields.getChildAt(i) instanceof LinearLayout row
@@ -84,12 +104,21 @@ final class PatramDialog extends MaterialAlertDialogBuilder {
                             && row.getChildAt(0) instanceof Button) spaceControls(row);
                 }
             }
-        } else body.setPadding(px(20),px(8),px(20),px(8));
+        } else body.setPadding(px(PatramStyle.SECTION),px(PatramStyle.GAP),px(PatramStyle.SECTION),px(PatramStyle.GAP));
         panel.addView(body, new LinearLayout.LayoutParams(-1,0,1));
-        panel.addView(actions(dialog.getContext(),colors,
+        // Let the footer scroll independently if enlarged labels or the keyboard
+        // would otherwise push the document off the screen.
+        ScrollView footer = new ScrollView(dialog.getContext()) {
+            @Override protected void onMeasure(int width, int height) {
+                int cap = Math.max(px(56), MeasureSpec.getSize(height) / 2);
+                super.onMeasure(width, MeasureSpec.makeMeasureSpec(cap,MeasureSpec.AT_MOST));
+            }
+        };
+        footer.addView(actions(dialog.getContext(),colors,
                 dialog.getButton(DialogInterface.BUTTON_NEGATIVE),
                 dialog.getButton(DialogInterface.BUTTON_NEUTRAL),
                 dialog.getButton(DialogInterface.BUTTON_POSITIVE)));
+        panel.addView(footer,new LinearLayout.LayoutParams(-1,-2));
         dialog.setContentView(panel);
     }
 
@@ -102,9 +131,32 @@ final class PatramDialog extends MaterialAlertDialogBuilder {
     }
 
     static LinearLayout actions(Context context, PatramStyle style, Button... buttons) {
-        var row = new LinearLayout(context);
+        var row = new LinearLayout(context) {
+            @Override protected void onMeasure(int width, int height) {
+                int count = getChildCount();
+                int available = MeasureSpec.getSize(width) - getPaddingLeft() - getPaddingRight();
+                int gap = getPaddingTop();
+                boolean stack = false;
+                for (int i=0;i<count;i++) {
+                    Button button = (Button)getChildAt(i);
+                    int slot = (available-(count-1)*gap)/count - button.getPaddingLeft()-button.getPaddingRight();
+                    if (button.getPaint().measureText(button.getText().toString()) > slot*1.65f) stack = true;
+                }
+                setOrientation(stack ? VERTICAL : HORIZONTAL);
+                for (int i=0;i<count;i++) {
+                    LayoutParams lp = (LayoutParams)getChildAt(i).getLayoutParams();
+                    lp.width = stack ? -1 : 0;
+                    lp.height = stack ? -2 : -1;
+                    lp.weight = stack ? 0 : 1;
+                    lp.topMargin = stack && i>0 ? gap : 0;
+                    lp.setMarginStart(!stack && i>0 ? gap : 0);
+                    lp.resolveLayoutDirection(getLayoutDirection());
+                }
+                super.onMeasure(width,height);
+            }
+        };
         float density = context.getResources().getDisplayMetrics().density;
-        int gap = Math.round(8*density), edge = Math.round(20*density);
+        int gap = Math.round(PatramStyle.GAP*density), edge = Math.round(PatramStyle.SECTION*density);
         row.setPadding(edge,gap,edge,Math.round(14*density));
         row.setBackgroundColor(style.canvas);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -120,14 +172,14 @@ final class PatramDialog extends MaterialAlertDialogBuilder {
             button.setGravity(Gravity.CENTER);
             button.setMinWidth(0);
             button.setMinimumWidth(0);
-            button.setMinHeight(Math.round(48*density));
-            button.setMinimumHeight(Math.round(48*density));
+            button.setMinHeight(Math.round(PatramStyle.TOUCH*density));
+            button.setMinimumHeight(Math.round(PatramStyle.TOUCH*density));
             button.setTextSize(14);
             button.setLetterSpacing(0);
             button.setTextColor(new android.content.res.ColorStateList(states,
                     new int[]{style.disabled,primary ? style.onAccent : style.accent}));
             var shape = new GradientDrawable();
-            shape.setCornerRadius(18*density);
+            shape.setCornerRadius(PatramStyle.BUTTON_RADIUS*density);
             shape.setColor(new android.content.res.ColorStateList(states,
                     new int[]{style.inactive,primary ? style.accent : style.control}));
             button.setBackgroundTintList(null);
@@ -176,7 +228,7 @@ final class PatramDialog extends MaterialAlertDialogBuilder {
             public boolean isEnabled(int i){return enabled.test(i);}
             public View getView(int i,View recycled,ViewGroup parent) {
                 var row=new LinearLayout(parent.getContext());
-                row.setPadding(px(16),px(3),px(16),px(3));
+                row.setPadding(px(PatramStyle.PADDING),px(3),px(PatramStyle.PADDING),px(3));
                 var tile=new LinearLayout(parent.getContext());
                 tile.setGravity(Gravity.CENTER_VERTICAL);
                 tile.setMinimumHeight(px(54));
@@ -200,7 +252,7 @@ final class PatramDialog extends MaterialAlertDialogBuilder {
                 label.setTextColor(isEnabled(i)?colors.ink:colors.disabled);
                 label.setTextSize(16);
                 label.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-                label.setPadding(px(12),0,px(8),0);
+                label.setPadding(px(PatramStyle.INSET),0,px(PatramStyle.GAP),0);
                 tile.addView(label,new LinearLayout.LayoutParams(0,-2,1));
                 var arrow=new TextView(parent.getContext());
                 arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

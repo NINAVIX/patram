@@ -1,0 +1,27 @@
+<resources>
+    <string name="reader_drawer">Page thumbnails</string>
+    <string name="reader_spread">Two-page view</string>
+    <string name="reader_progress">%1$d / %2$d · %3$d%%</string>
+    <string name="reader_progress_access">Page %1$d of %2$d, %3$d%%. Jump to page</string>
+    <string name="reader_page_open">Open page %1$d of %2$d</string>
+    <string name="reader_preview_error">Preview unavailable</string>
+    <string name="size_goal">Target size (best effort)</string>
+    <string name="no_target">Use selected preset</string>
+    <string name="manual_quality">Custom JPEG quality</string>
+    <string name="quality_level">Image quality · %1$d%%</string>
+    <string name="target_miss">Above target. Save the smaller copy or choose another target.</string>
+    <string name="target_met">Target reached.</string>
+    <string name="side_by_side">Side by side</string>
+    <string name="auto_cleanup">Clean up expired temporary files on startup</string>
+    <string name="auto_explain">Removes unused editor files older than one day and reader copies older than two days. Saved PDFs and active work are kept.</string>
+    <string name="check_updates">Check for updates on GitHub</string>
+    <string name="checking_release">Checking GitHub…</string>
+    <string name="update_current">Your version is up to date.</string>
+    <string name="update_available">Patram %1$s is available. Review the release on GitHub before downloading.</string>
+    <string name="update_failed">Could not check for updates. Check your connection or try again later.</string>
+    <string name="view_release">View release</string>
+    <string name="help_title">Help and troubleshooting</string>
+    <string name="help_body">Opening and editing\nSelect one PDF to edit it. For Merge or Compare, add a second PDF through Manage. Use Remove password with a password you know for locked files.\n\nReading\nOpen the reader menu for thumbnails or two-page view. Tap a page to return to it. Long-press selectable text to copy. Scans may have no text layer.\n\nCompression\nPick a preset, a target size or custom image quality. A target is an estimate. Text and already optimized files may not shrink. Compare the result before saving.\n\nSaving\nChoose a folder in the Android file picker. If you cancel, check Unsaved exports. Check free space and folder permissions if saving fails.\n\nPrivacy and support\nUse temporary file cleanup in About. When reporting a problem, describe the steps and include the error code if shown. Avoid sharing private documents.</string>
+    <string name="crop_access">Crop preview. Use Edit crop to enter exact boundaries.</string>
+    <string name="quality_access">Image quality %1$d%%</string>
+</resources>

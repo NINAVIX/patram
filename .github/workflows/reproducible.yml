@@ -1,7 +1,14 @@
 name: Linux release verification
 
 on:
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Published Patram tag to verify
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -10,10 +17,23 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
+      - name: Validate release tag
+        shell: bash
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
       - uses: actions/checkout@v7
         with:
-          ref: v1.5.2
+          ref: main
+          path: checks
+          persist-credentials: false
+      - name: Keep verifier outside the build checkout
+        run: cp checks/scripts/check-release.py "$RUNNER_TEMP/check-release.py"
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -23,7 +43,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$(git rev-parse refs/tags/v1.5.2^{commit})"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse refs/tags/$TAG^{commit})"
           test -z "$(git status --porcelain)"
           bash ./gradlew --no-daemon --console=plain --max-workers=2 :app:verifyReleaseDependencyPolicy :app:assembleRelease
       - name: Install signature verification tools
@@ -40,8 +60,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p verification
-          curl --fail --location --retry 3 https://github.com/NINAVIX/patram/releases/download/v1.5.2/Patram-v1.5.2-release.apk -o verification/upstream.apk
-          echo "9471530c5e8db98ed43f530a25121b56650657693faee9c6c0a3bf87f1bb594a  verification/upstream.apk" | sha256sum --check
+          base="https://github.com/NINAVIX/patram/releases/download/$TAG"
+          for file in "Patram-$TAG-release.apk" "Patram-$TAG-SHA256.txt"; do
+            curl --fail --location --retry 3 "$base/$file" -o "verification/$file"
+          done
+          python3 "$RUNNER_TEMP/check-release.py" --tag "$TAG" --assets verification
+          mv "verification/Patram-$TAG-release.apk" verification/upstream.apk
           apksigner verify --verbose --print-certs verification/upstream.apk | tee verification/signature.txt
           grep -F '452c590d6b83531d1ca3f29bf7b267192642092c888ea2e82d27ea99f6f36a57' verification/signature.txt
           apksigcopier compare --unsigned verification/upstream.apk app/build/outputs/apk/release/app-release-unsigned.apk 2>&1 | tee verification/reproducibility.txt
@@ -76,7 +100,7 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: Patram-v1.5.2-linux-verification
+          name: Patram-${{ env.TAG }}-linux-verification
           path: |
             verification/
             app/build/outputs/apk/release/app-release-unsigned.apk

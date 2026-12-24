@@ -30,7 +30,7 @@ final class PdfBatch {
                 try {
                     keep = operation.write(input.sourceFile(), output);
                     results.add(new Entry(index, input.name(), keep ? output : null,
-                            keep ? null : "No smaller copy with this setting. Original unchanged."));
+                            keep ? null : "No smaller copy. Text or optimized images may already be compact. Original unchanged."));
                 } catch (IOException | RuntimeException failure) {
                     if (canceled.getAsBoolean()) throw new InterruptedIOException();
                     String reason = failure instanceof PdfCompression.SignedPdfException

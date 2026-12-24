@@ -13,9 +13,9 @@ Repo: https://github.com/NINAVIX/patram.git
 Binaries: https://github.com/NINAVIX/patram/releases/download/v%v/Patram-v%v-release.apk
 
 Builds:
-  - versionName: 1.6.6
-    versionCode: 51
-    commit: v1.6.6
+  - versionName: 1.8.0
+    versionCode: 52
+    commit: v1.8.0
     subdir: app
     gradle:
       - yes
@@ -25,5 +25,5 @@ AllowedAPKSigningKeys:
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
-CurrentVersion: 1.6.6
-CurrentVersionCode: 51
+CurrentVersion: 1.8.0
+CurrentVersionCode: 52

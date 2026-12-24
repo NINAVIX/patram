@@ -55,6 +55,21 @@ final class Workspace {
         return result;
     }
 
+    void compression(PdfCompression.Preset preset, boolean flatten) {
+        put("draft", "Compress PDF");
+        put("draftCompression", preset.name());
+        put("draftFlatten", preset == PdfCompression.Preset.EXTREME && flatten);
+    }
+
+    PdfCompression.Preset compressionPreset() {
+        try { return PdfCompression.Preset.valueOf(get("draftCompression")); }
+        catch (IllegalArgumentException invalid) { return PdfCompression.Preset.STRONG; }
+    }
+
+    boolean flattenCompression() {
+        return compressionPreset() == PdfCompression.Preset.EXTREME && "true".equals(get("draftFlatten"));
+    }
+
     boolean matchesDraft(boolean images, List<File> active) {
         if (get("draft").isEmpty() || active.isEmpty()
                 || !get("editing").equals(active.get(0).getName())) return false;

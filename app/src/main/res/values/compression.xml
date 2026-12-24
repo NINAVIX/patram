@@ -12,10 +12,22 @@
     <string name="compression_preview">Compare original and result</string>
     <string name="compression_result">Compressed</string>
     <string name="compression_save">Compress and save PDF</string>
-    <string name="compression_unchanged">No size reduction at this level. Try another level or keep the original.</string>
+    <string name="compression_unchanged">This setting could not produce a smaller file. Text, optimized photos and images with special metadata may leave little room for savings. Try a stronger level. Your original is unchanged.</string>
     <string name="compression_problem">Patram couldn’t compress this PDF. Check available storage or try another PDF. Your original is unchanged.</string>
     <string name="compression_signed">This PDF has a digital signature. Use an unsigned copy to preserve the original signature.</string>
     <string name="compression_memory">The images in this file need more memory than is available. Try splitting the PDF first. Your original is unchanged.</string>
     <string name="compact_try">Convert pages to images</string>
     <string name="compact_warning">This converts every page to a lower-quality picture. Text will no longer be searchable or selectable. Links, forms, bookmarks and some annotations may be lost. Review the copy before saving. Your original stays intact.</string>
+    <string name="compression_extreme_unchanged">Extreme could not make this file smaller. Text and optimized images may already be compact. Some images are skipped to preserve their properties or limit memory use. Keep the original to retain selectable text.</string>
+    <string name="compression_flat_unchanged">Converting pages to images did not reduce the size. Keep the original for better quality.</string>
+    <string name="batch_basic">Compress · Basic</string>
+    <string name="batch_recommended">Compress · Recommended</string>
+    <string name="batch_extreme">Compress · Extreme</string>
+    <string name="comparison_loading">Loading page %1$d of %2$d…</string>
+    <string name="comparison_position">%1$s · Page %2$d of %3$d</string>
+    <string name="comparison_failed">Preview unavailable for page %1$d</string>
+    <string name="comparison_switch">Switch original / result</string>
+    <string name="batch_menu">Batch tools</string>
+    <string name="batch_number">Number all pages</string>
+    <string name="batch_watermark">Watermark all pages</string>
 </resources>

@@ -19,3 +19,5 @@ Home screen
 Recent files show up to 12 PDFs in memory while this workspace is open. Use See all to clear or disable this list. Removing a recent entry leaves working copies intact. Favorites, tool use counts and the history preference are stored locally.
 
 Copying PDF text puts the selected text on the system clipboard. Text is extracted on your device.
+
+When you tap Check for updates, Patram contacts GitHub for the latest public release tag. GitHub receives your IP address and a generic Patram user agent. No documents or filenames are sent. Patram does not install updates automatically.

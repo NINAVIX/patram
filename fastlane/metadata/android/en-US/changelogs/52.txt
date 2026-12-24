@@ -1,0 +1,1 @@
+Browse page thumbnails, read two pages at once and see reading progress. Try a compression target or adjust image quality, then compare both pages before saving. Size targets are best effort. Undo more edits, manage temporary file cleanup and find help in About. GitHub update checks run only when requested.

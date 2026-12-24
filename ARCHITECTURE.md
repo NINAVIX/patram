@@ -8,6 +8,11 @@ Keep provider access and document processing outside view callbacks where possib
 
 | Component | Responsibility |
 | --- | --- |
+| CompressionPanel and CompressionChoice | Bind the single and batch menus to explicit compression presets. |
+| PageComparison | Display the original and processed pages for review. |
+| ToolViews and PatramStyle | Share editor controls and spacing. |
+| ActivityWorker | Finish queued writes before cleanup. Only interrupt read-only work. |
+| Diagnostics | Keep the last task and error category in memory without exception messages or file details. |
 | Workspace | Encode and validate checkpoint metadata and private file references. |
 | WorkspaceStore | Load and save editor preferences, including filename changes. PrivateStorage reads the same snapshot before cleanup. |
 | ExportQueue | Keep the ordered list of unsaved items and the selected save target on the main thread. |

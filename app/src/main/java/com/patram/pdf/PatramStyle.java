@@ -2,7 +2,8 @@ package com.patram.pdf;
 
 /** Colors for programmatic views. The PDF page and exported content are independent. */
 final class PatramStyle {
-    static final int GUTTER = 18, CARD = 22, SECTION = 20, TOUCH = 48;
+    static final int GAP = 8, INSET = 12, PADDING = 16, GUTTER = 18, SECTION = 20;
+    static final int BUTTON_RADIUS = 18, CARD = 22, TOUCH = 48;
     final int ink, muted, accent, canvas, surface, control, outline, onAccent, disabled, inactive;
     final boolean dark;
 

@@ -219,6 +219,7 @@ final class PdfImages {
                     try {
                         image.eraseColor(Color.WHITE);
                         source.render(image,null,null,PdfRenderer.Page.RENDER_MODE_FOR_PRINT);
+                        checkCanceled(canceled);
                         var data=new java.io.ByteArrayOutputStream();
                         if(!image.compress(Bitmap.CompressFormat.JPEG,55,data)) throw new IOException();
                         checkCanceled(canceled);
@@ -232,7 +233,7 @@ final class PdfImages {
                 progress.accept(index+1);
             }
             checkCanceled(canceled);
-            pdf.save(output);
+            PdfCompression.save(pdf,output,canceled);
         }
         if(output.length()>=input.length()) return -1;
         try(var check=PdfInput.open(output)) {

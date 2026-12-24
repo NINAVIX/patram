@@ -6,6 +6,38 @@ import java.util.function.IntToDoubleFunction;
 final class ReaderLayout {
     private ReaderLayout() {}
 
+    static int pageAt(double[] tops, double offset) {
+        int index = Arrays.binarySearch(tops, offset);
+        return Math.max(0, Math.min(tops.length - 1, index >= 0 ? index : -index - 2));
+    }
+
+    static double jumpPosition(double top, double gap, float zoom, double maxScroll) {
+        return Math.max(0,Math.min(maxScroll, top-gap/zoom));
+    }
+
+    static double resizePosition(double[] tops, int anchor, double offset, double width,
+                                 double ratio, double gap) {
+        return tops[anchor] + offset * (width * ratio + gap);
+    }
+
+    static int current(double[] tops, double position, double end, double gap, int requested) {
+        if (requested >= 0 && requested < tops.length) return requested;
+        if (position <= 0) return 0;
+        if (position >= end - 0.5) return tops.length - 1;
+        return pageAt(tops, position + gap);
+    }
+
+    static java.util.List<Integer> visible(double[] tops, double position, double bottom) {
+        var result = new java.util.ArrayList<Integer>();
+        for (int i = pageAt(tops, position); i < tops.length && tops[i] < bottom; i++) result.add(i);
+        return result;
+    }
+
+    static int pixelBudget(int bytes, int count) {
+        // Reserve space for a page in transit and never exceed the single-page limit.
+        return Math.max(1, Math.min(4_000_000, bytes / 4 / Math.max(2, count + 1)));
+    }
+
     static float zoomPan(float pan, float center, float focus, float before, float after) {
         return focus - center - (focus - center - pan) * after / before;
     }

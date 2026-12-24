@@ -1,5 +1,16 @@
-Patram 1.6.6 (version code 51)
+Patram 1.8.0 (version code 52)
 
-- Drag the new reader slider to move through pages, or tap the page number to jump. Tap the document to toggle fullscreen.
-- Compare the original PDF with Basic, Recommended or Extreme compression before saving. See the resulting size and savings upfront. Image-only conversion remains optional.
-- Preview screens now keep actions at the bottom and adjust page size to fit the controls.
+Reader
+- Jump to a page from thumbnails, browse two pages side by side and see reading progress.
+- Improved navigation, session recovery and accessibility controls.
+
+Compression
+- Aim for 100 KB, 200 KB or 1 MB, or choose JPEG quality from 10% to 95%.
+- Compare the original and processed pages side by side before saving.
+- Size targets are best effort. Check the result before saving.
+
+Editing and maintenance
+- Undo and redo text edits in forms, metadata, bookmarks and ZIP names.
+- Control automatic cleanup of expired temporary files in About.
+- Open troubleshooting help or manually check GitHub for updates.
+- Improved background task handling and recovery for unfinished work.

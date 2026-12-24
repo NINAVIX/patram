@@ -45,4 +45,24 @@ public class ReaderLayoutTest {
         assertEquals(0,ReaderLayout.correct(tops,ratios,0,2,0,0,100),0);
         assertEquals(118,ReaderLayout.correct(tops,ratios,0,1,0,218,100),0);
     }
+
+    @Test public void landscapeJumpAndScrollFollowTopEdge() {
+        double[] tops = {12,213,414,615,816,1017};
+        assertEquals(2, ReaderLayout.current(tops,402,582,12,2));
+        assertEquals(2, ReaderLayout.current(tops,402,582,12,-1));
+        assertEquals(5, ReaderLayout.current(tops,582,582,12,-1));
+        assertEquals(4, ReaderLayout.current(tops,582,582,12,4));
+        assertEquals(0, ReaderLayout.current(tops,0,0,12,-1));
+    }
+
+    @Test public void allShortPagesFitCache() {
+        double[] tops = new double[30];
+        for (int i=0;i<tops.length;i++) tops[i]=12+i*59;
+        var visible=ReaderLayout.visible(tops,0,636);
+        assertEquals(11,visible.size());
+        assertEquals(Integer.valueOf(10),visible.get(10));
+        int budget=4<<20;
+        assertTrue(ReaderLayout.pixelBudget(budget,visible.size())*4L*(visible.size()+1)<=budget);
+        assertTrue(ReaderLayout.visible(new double[0],0,100).isEmpty());
+    }
 }

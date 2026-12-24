@@ -31,7 +31,7 @@ final class CropSelectionView extends View {
         show(new CropPlan.Crop(base,index),width,height);
         changed.run(); committed.run();
     }
-    CropSelectionView(Context context) { super(context); setContentDescription("PDF crop preview. Drag corners to resize or drag inside to move selection."); }
+    CropSelectionView(Context context) { super(context); setContentDescription(context.getString(R.string.crop_access)); }
     void setPage(Bitmap bitmap) { if(page != null) page.recycle(); page=bitmap; invalidate(); }
     void release() { if(page != null) page.recycle(); page=null; }
     float[] bounds() { return new float[]{selection.left,selection.top,selection.right,selection.bottom}; }

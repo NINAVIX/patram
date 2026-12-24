@@ -186,23 +186,38 @@ public class RenderTest {
             }
             pdf.save(input);
         } finally { photo.recycle(); }
-        assertEquals(0,PdfCompression.write(input,PdfCompression.Preset.STRONG,output,()->false,n->{}));
-        assertTrue(output.length()<input.length());
+        for (var choice : CompressionChoice.values()) {
+            assertEquals(0,PdfCompression.write(input,choice.preset,output,()->false,n->{}));
+            assertTrue(output.length()<input.length());
+            assertEquals(1,PdfInput.pageCount(output));
+            Bitmap before=render(input), after=render(output);
+            try {
+                assertEquals(before.getWidth(),after.getWidth());
+                assertEquals(before.getHeight(),after.getHeight());
+                double error=0;
+                for(int y=0;y<200;y++) for(int x=0;x<400;x++){
+                    int a=before.getPixel(x,y), b=after.getPixel(x,y);
+                    error+=Math.abs(Color.red(a)-Color.red(b))+Math.abs(Color.green(a)-Color.green(b))
+                            +Math.abs(Color.blue(a)-Color.blue(b));
+                }
+                assertTrue(error/(400*200*3)<12);
+                assertTrue(Color.red(after.getPixel(100,100))>180);
+                assertTrue(Color.blue(after.getPixel(300,100))>180);
+            } finally { before.recycle(); after.recycle(); }
+        }
+        long original=input.length();
+        assertEquals(0,PdfCompression.custom(input,75,0,output,()->false,n->{}));
         assertEquals(1,PdfInput.pageCount(output));
-        Bitmap before=render(input), after=render(output);
-        try {
-            assertEquals(before.getWidth(),after.getWidth());
-            assertEquals(before.getHeight(),after.getHeight());
-            double error=0;
-            for(int y=0;y<200;y++) for(int x=0;x<400;x++){
-                int a=before.getPixel(x,y), b=after.getPixel(x,y);
-                error+=Math.abs(Color.red(a)-Color.red(b))+Math.abs(Color.green(a)-Color.green(b))
-                        +Math.abs(Color.blue(a)-Color.blue(b));
-            }
-            assertTrue(error/(400*200*3)<12);
-            assertTrue(Color.red(after.getPixel(100,100))>180);
-            assertTrue(Color.blue(after.getPixel(300,100))>180);
-        } finally { before.recycle(); after.recycle(); }
+        assertTrue(output.length()<original);
+        for(long target:new long[]{100000,200000,1000000}) {
+            assertEquals(0,PdfCompression.custom(input,90,target,output,()->false,n->{}));
+            assertTrue(output.length()<=target);
+            assertEquals(1,PdfInput.pageCount(output));
+        }
+        assertEquals(0,PdfCompression.custom(input,90,1,output,()->false,n->{}));
+        assertTrue(output.length()>1 && output.length()<original);
+        assertEquals(original,input.length());
+        assertThrows(java.io.IOException.class,()->PdfCompression.custom(input,90,100000,output,()->true,n->{}));
     }
 
     @Test public void rotatedCropJpgScaleAndWordPicture() throws Exception {
