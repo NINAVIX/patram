@@ -45,7 +45,16 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$(git rev-parse refs/tags/$TAG^{commit})"
           test -z "$(git status --porcelain)"
-          bash ./gradlew --no-daemon --console=plain --max-workers=2 :app:verifyReleaseDependencyPolicy :app:assembleRelease
+          # The published APK is built from an exported source directory. Keep
+          # checkout metadata out of AGP's version-control-info.textproto.
+          src=$(mktemp -d "$RUNNER_TEMP/patram-source.XXXXXXXX")
+          git archive --format=tar HEAD | tar -xf - -C "$src"
+          (
+            cd "$src"
+            bash ./gradlew --no-daemon --console=plain --max-workers=2 :app:verifyReleaseDependencyPolicy :app:assembleRelease
+          )
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          install -D -m 0644 "$src/$apk" "$apk"
       - name: Install signature verification tools
         run: |
           sudo apt-get update
