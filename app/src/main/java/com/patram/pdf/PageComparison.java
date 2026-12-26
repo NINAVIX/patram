@@ -17,6 +17,7 @@ final class PageComparison extends ToolViews {
     final Button previous, next, toggle;
     Bitmap before, after;
     boolean original, paired;
+    final ComparisonZoom zoom;
     final ImageView second=new ImageView(host);
     int index;
     volatile int request;
@@ -35,7 +36,8 @@ final class PageComparison extends ToolViews {
         pair.addView(image,new LinearLayout.LayoutParams(0,-1,1));
         pair.addView(second,new LinearLayout.LayoutParams(0,-1,1));
         second.setVisibility(View.GONE);
-        second.setPadding(dp(4),0,0,0);
+        zoom=new ComparisonZoom(image,second);
+        fields.addView(text(getString(R.string.compare_gestures),13,style.muted));
         previewArea(fields,pair);
         var nav=new LinearLayout(host);
         previous=button(getString(R.string.compare_prev),false,()->load(this.index-1));
@@ -56,6 +58,7 @@ final class PageComparison extends ToolViews {
         }
         var together=markCheck(controls,R.string.side_by_side);
         together.setOnCheckedChangeListener((v,checked)->{
+            zoom.reset();
             paired=checked;
             second.setVisibility(paired?View.VISIBLE:View.GONE);
             toggle.setVisibility(paired?View.GONE:View.VISIBLE);
@@ -85,6 +88,7 @@ final class PageComparison extends ToolViews {
     }
 
     void load(int target) {
+        zoom.reset();
         if (target<0 || target>=source.pages()) return;
         int ticket=++request;
         index=target;

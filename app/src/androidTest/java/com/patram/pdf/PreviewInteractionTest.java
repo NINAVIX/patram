@@ -70,10 +70,27 @@ public class PreviewInteractionTest {
     }
 
     private boolean hasCounter(View view) {
-        if(view instanceof TextView text && reader.getString(R.string.reader_progress,5,8,62).contentEquals(text.getText())) return true;
+        if(view instanceof TextView text && text.getText().toString().startsWith(reader.getString(R.string.reader_progress,5,8,"").split("%")[0])) return true;
         if(view instanceof ViewGroup group) for(int i=0;i<group.getChildCount();i++)
             if(hasCounter(group.getChildAt(i))) return true;
         return false;
+    }
+
+    @Test public void readerControlsFitAtConfiguredScale() {
+        test.runOnMainSync(()->{
+            String scale=InstrumentationRegistry.getArguments().getString("fontScale");
+            if(scale!=null) assertEquals(Float.parseFloat(scale),reader.getResources().getConfiguration().fontScale,.01f);
+            var bounds=new android.graphics.Rect();
+            assertTrue(slider().getGlobalVisibleRect(bounds));
+            assertEquals(slider().getWidth(),bounds.width());
+            assertTrue(bounds.width()>slider().getPaddingLeft()+slider().getPaddingRight());
+            var actions=new java.util.ArrayList<View>();
+            reader.getWindow().getDecorView().findViewsWithText(actions,
+                    reader.getString(R.string.strip_focus),View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            assertFalse(actions.isEmpty());
+            assertTrue(actions.get(0).getGlobalVisibleRect(bounds));
+            assertEquals(actions.get(0).getHeight(),bounds.height());
+        });
     }
 
     @Test public void sliderNavigatesToLandscapePage() throws Exception {
@@ -97,13 +114,63 @@ public class PreviewInteractionTest {
         return null;
     }
 
+    @Test public void stripNavigatesAndReturnsAfterFocus() throws Exception {
+        var field=ReaderActivity.class.getDeclaredField("strip");
+        field.setAccessible(true);
+        var list=(androidx.recyclerview.widget.RecyclerView)field.get(reader);
+        await(()->list.findViewHolderForAdapterPosition(1)!=null);
+        test.runOnMainSync(()->{
+            assertEquals(8,list.getAdapter().getItemCount());
+            assertTrue(list.findViewHolderForAdapterPosition(1).itemView.performClick());
+        });
+        await(()->slider().getProgress()==1);
+        test.runOnMainSync(()->{
+            var matches=new java.util.ArrayList<View>();
+            reader.getWindow().getDecorView().findViewsWithText(matches,
+                    reader.getString(R.string.strip_focus),View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            assertTrue(matches.get(0).performClick());
+            assertFalse(list.isShown());
+            reader.getOnBackPressedDispatcher().onBackPressed();
+        });
+        await(()->list.isShown() && list.findViewHolderForAdapterPosition(1)!=null &&
+                list.findViewHolderForAdapterPosition(1).itemView.isSelected());
+    }
+
+    @Test public void readingModesKeepPageAndChangeVisiblePair() throws Exception {
+        var mode=ReaderActivity.class.getDeclaredMethod("setReadingMode",int.class);
+        mode.setAccessible(true);
+        var go=ReaderActivity.class.getDeclaredMethod("go",int.class);
+        go.setAccessible(true);
+        var field=ReaderActivity.class.getDeclaredField("image");
+        field.setAccessible(true);
+        var visible=field.getType().getDeclaredMethod("visiblePages");
+        visible.setAccessible(true);
+        test.runOnMainSync(()->{
+            var prefs=reader.getPreferences(0);
+            int previous=prefs.getInt("reading_columns",0);
+            try {
+                go.invoke(reader,5);
+                for(int columns:new int[]{2,1,0}) {
+                    mode.invoke(reader,columns);
+                    assertEquals(columns,prefs.getInt("reading_columns",-1));
+                    assertEquals(5,slider().getProgress());
+                    var pages=(java.util.List<?>)visible.invoke(field.get(reader));
+                    assertTrue(pages.contains(5));
+                    if(columns==2) assertEquals(java.util.Arrays.asList(4,5),pages);
+                    if(columns==1) assertEquals(java.util.Collections.singletonList(5),pages);
+                }
+            } catch(ReflectiveOperationException e) { throw new AssertionError(e); }
+            finally { prefs.edit().putInt("reading_columns",previous).apply(); }
+        });
+    }
+
     @Test public void readerDrawersRenderAndNavigate() throws Exception {
         Assume.assumeTrue(android.os.Build.VERSION.SDK_INT>=29);
-        var open=ReaderActivity.class.getDeclaredMethod("browse",boolean.class);
+        var open=ReaderActivity.class.getDeclaredMethod("browse");
         open.setAccessible(true);
-        for(boolean spread:new boolean[]{false,true}){
+        {
             test.runOnMainSync(()->{
-                try {open.invoke(reader,spread);}
+                try {open.invoke(reader);}
                 catch(Exception e){throw new AssertionError(e);}
             });
             var current=new java.util.concurrent.atomic.AtomicReference<android.widget.GridView>();
@@ -120,10 +187,10 @@ public class PreviewInteractionTest {
             });
             test.runOnMainSync(()->{
                 var grid=current.get();
-                assertEquals(spread?2:1,grid.getNumColumns());
-                assertTrue(grid.getChildAt(spread?0:1).performClick());
+                assertEquals(1,grid.getNumColumns());
+                assertTrue(grid.getChildAt(1).performClick());
             });
-            await(()->slider().getProgress()==(spread?0:1));
+            await(()->slider().getProgress()==(1));
         }
     }
 
@@ -153,5 +220,39 @@ public class PreviewInteractionTest {
             save.performClick();
         });
         await(()->accepted.get() && !dialog[0].isShowing());
+    }
+
+    @Test public void closingReaderStopsBrowserWorker() throws Exception {
+        var open=ReaderActivity.class.getDeclaredMethod("browse");
+        var field=ReaderActivity.class.getDeclaredField("browserWorker");
+        open.setAccessible(true);
+        field.setAccessible(true);
+        var queue=new java.util.concurrent.atomic.AtomicReference<ActivityWorker>();
+        test.runOnMainSync(()->{
+            try {
+                open.invoke(reader);
+                queue.set((ActivityWorker)field.get(reader));
+                reader.finish();
+            }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+        });
+        await(()->reader.isDestroyed() && queue.get().closed());
+    }
+
+    @Test public void disabledAutomaticCleanupKeepsExpiredFiles() throws Exception {
+        var prefs=PrivateStorage.maintenance(reader);
+        boolean had=prefs.contains("cleanup"),old=PrivateStorage.automaticEnabled(reader);
+        File sample=File.createTempFile("compressed-trial-",".pdf",reader.getCacheDir());
+        try {
+            java.nio.file.Files.write(sample.toPath(),new byte[]{1,2,3});
+            assertTrue(sample.setLastModified(System.currentTimeMillis()-3*TemporaryFiles.DAY));
+            prefs.edit().putBoolean("cleanup",false).apply();
+            PrivateStorage.inspect(reader,true,true);
+            assertTrue(sample.exists());
+            assertTrue(PrivateStorage.inspect(reader,false,false).available>=3);
+        } finally {
+            sample.delete();
+            if(had)prefs.edit().putBoolean("cleanup",old).apply();
+            else prefs.edit().remove("cleanup").apply();
+        }
     }
 }

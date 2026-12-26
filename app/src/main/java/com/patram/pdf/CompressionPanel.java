@@ -26,6 +26,7 @@ final class CompressionPanel extends ToolViews {
     private int page;
     private boolean saving;
     private final long[] limits={0,100000,200000,1000000};
+    private final android.widget.EditText customSize;
     private int mode, quality=75;
     private boolean initializing=true;
     private CompressionChoice level = CompressionChoice.RECOMMENDED;
@@ -69,7 +70,7 @@ final class CompressionPanel extends ToolViews {
         fields.addView(levels);
         var target=new android.widget.Spinner(host);
         target.setContentDescription(getString(R.string.size_goal));
-        var modes=new String[]{getString(R.string.no_target),"100 KB","200 KB","1 MB",getString(R.string.manual_quality)};
+        var modes=new String[]{getString(R.string.no_target),"100 KB","200 KB","1 MB",getString(R.string.manual_quality),getString(R.string.goal_kb),getString(R.string.goal_mb)};
         var adapter=new android.widget.ArrayAdapter<String>(host,android.R.layout.simple_spinner_item,modes){
             @Override public View getView(int i,View old,android.view.ViewGroup parent){
                 var v=(TextView)super.getView(i,old,parent);
@@ -82,6 +83,16 @@ final class CompressionPanel extends ToolViews {
         target.setMinimumHeight(dp(48));
         fields.addView(text(getString(R.string.size_goal),16,style.ink));
         fields.addView(target);
+        var customGroup=toolFields();
+        fields.addView(customGroup);
+        customSize=host.toolInput(customGroup,getString(R.string.goal_amount),restoring==null?"":restoring.get("draftAmount"));
+        customSize.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        customSize.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(12)});
+        customSize.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(android.text.Editable s){if(mode>=5) estimate();}
+        });
         var qualityLabel=text("",15,style.ink);
         var slider=new android.widget.SeekBar(host);
         slider.setMin(10);
@@ -106,20 +117,17 @@ final class CompressionPanel extends ToolViews {
             host.compressionClosed(dialog);
         });
         if (restoring != null) {
-            try {
-                int savedMode=Integer.parseInt(restoring.get("sizeMode"));
-                int savedQuality=Integer.parseInt(restoring.get("jpegQuality"));
-                if(savedMode>=0 && savedMode<modes.length && savedQuality>=10 && savedQuality<=95){
-                    mode=savedMode;
-                    quality=savedQuality;
-                }
-            } catch(NumberFormatException ignored) {}
+            mode=restoring.compressionMode();
+            quality=restoring.compressionQuality();
             level = CompressionChoice.restore(restoring.compressionPreset());
             flatten.setChecked(restoring.flattenCompression());
             warning.setVisibility(flatten.isChecked() ? View.VISIBLE : View.GONE);
         }
         host.track(dialog, w -> {
-            if (!saving) { w.compression(level.preset, flatten.isChecked()); w.put("sizeMode",mode); w.put("jpegQuality",quality); }
+            if (!saving) {
+                w.compression(level.preset,flatten.isChecked(),mode,quality);
+                w.put("draftAmount",customSize.getText());
+            }
         });
         host.compressionOpened(dialog);
         dialog.show();
@@ -155,6 +163,7 @@ final class CompressionPanel extends ToolViews {
             }
         });
         Runnable sync=()->{
+            customGroup.setVisibility(mode>=5?View.VISIBLE:View.GONE);
             levels.setVisibility(mode==0?View.VISIBLE:View.GONE);
             slider.setVisibility(mode==4?View.VISIBLE:View.GONE);
             qualityLabel.setVisibility(slider.getVisibility());
@@ -186,6 +195,17 @@ final class CompressionPanel extends ToolViews {
         return android.text.format.Formatter.formatFileSize(host, length);
     }
 
+    static long parseTarget(String raw,int mode) {
+        String value=raw.trim().replace(',','.');
+        if (!value.matches("[0-9]{1,9}([.][0-9]{1,3})?")) return -1;
+        long bytes=new java.math.BigDecimal(value).movePointRight(mode==5?3:6).longValueExact();
+        return bytes>0?bytes:-1;
+    }
+
+    private long goal() {
+        return mode>=5?parseTarget(customSize.getText().toString(),mode):mode==4?0:limits[mode];
+    }
+
     private void estimate() {
         if(initializing) return;
         discard();
@@ -194,11 +214,21 @@ final class CompressionPanel extends ToolViews {
         host.checkpoint();
         var preset = level.preset;
         int jpeg=mode==0?0:mode==4?quality:90;
-        long limit=mode==4?0:limits[mode];
+        long limit=goal();
         dialog.getButton(-1).setEnabled(false);
         preview.setVisibility(View.GONE);
-        spinner.setVisibility(View.VISIBLE);
         size.setText(getString(R.string.compression_original, bytes(source.size())));
+        if (limit<0) {
+            spinner.setVisibility(View.GONE);
+            savings.setText(R.string.goal_invalid);
+            return;
+        }
+        if (PdfCompression.alreadyFits(source.size(),limit)) {
+            spinner.setVisibility(View.GONE);
+            savings.setText(R.string.target_already_met);
+            return;
+        }
+        spinner.setVisibility(View.VISIBLE);
         savings.setText(R.string.compression_busy);
         pending = () -> {
             if (ticket != generation || !dialog.isShowing() || host.isDestroyed()) return;
@@ -210,21 +240,29 @@ final class CompressionPanel extends ToolViews {
     private void prepare(int ticket, PdfCompression.Preset preset, boolean raster,int jpeg,long limit) {
         if (generation != ticket) return;
         File output = null;
+        var report=new PdfCompression.Report();
         int reason = R.string.compression_problem;
         try {
-            output = File.createTempFile("compressed-", ".pdf", workspaceDir);
+            output = TemporaryFiles.create(TemporaryFiles.Kind.COMPRESSED, ".pdf", workspaceDir);
             java.util.function.BooleanSupplier stop = () -> generation != ticket || worker.closed();
             java.util.function.IntConsumer progress = n -> {
+                if (limit>0) {
+                    int attempt=report.attempt;
+                    if (n==0) host.runOnUiThread(()->{
+                        if(!stop.getAsBoolean()) savings.setText(getString(R.string.goal_attempt,attempt,PdfCompression.Report.EDGES.length));
+                    });
+                    return;
+                }
                 if (n % 5 == 0 || n == source.pages()) host.runOnUiThread(() -> {
                     if (!stop.getAsBoolean()) savings.setText(getString(R.string.compression_page, n, source.pages()));
                 });
             };
             int changed = raster ? PdfImages.compactCopy(source.file(), output, stop, progress)
-                    : jpeg>0 ? PdfCompression.custom(source.file(),jpeg,limit,output,stop,progress)
-                    : PdfCompression.write(source.file(), preset, output, stop, progress);
+                    : jpeg>0 ? PdfCompression.custom(source.file(),jpeg,limit,output,stop,progress,report)
+                    : PdfCompression.write(source.file(), preset, output, stop, progress,report);
             if (changed >= 0 && output.length() > 0 && output.length() < source.size()) {
                 File verified = output;
-                host.runOnUiThread(() -> ready(ticket, verified, changed));
+                host.runOnUiThread(() -> ready(ticket, verified, changed,report.skipped));
                 return;
             }
             reason = raster ? R.string.compression_flat_unchanged
@@ -244,10 +282,15 @@ final class CompressionPanel extends ToolViews {
             if (ticket != generation || !dialog.isShowing()) return;
             spinner.setVisibility(View.GONE);
             savings.setText(message);
+            skippedNotice(report.skipped);
         });
     }
 
-    private void ready(int ticket, File file, int changed) {
+    private void skippedNotice(int count) {
+        if(count>0) savings.append(" "+getString(R.string.goal_skipped,count));
+    }
+
+    private void ready(int ticket, File file, int changed,int skipped) {
         if (ticket != generation || !dialog.isShowing() || host.isDestroyed() || host.isFinishing()) {
             file.delete();
             return;
@@ -258,7 +301,8 @@ final class CompressionPanel extends ToolViews {
         size.setText(getString(R.string.compression_sizes, bytes(source.size()), bytes(file.length())));
         savings.setText(getString(R.string.compression_savings,
                 100.0 * (source.size() - file.length()) / source.size(), bytes(source.size() - file.length())));
-        if(mode>0 && mode<limits.length) savings.append(" "+getString(file.length()<=limits[mode]?R.string.target_met:R.string.target_miss));
+        skippedNotice(skipped);
+        if(goal()>0) savings.append(" "+getString(file.length()<=goal()?R.string.target_met:R.string.target_miss));
         dialog.getButton(-1).setEnabled(true);
         preview.setVisibility(View.VISIBLE);
         preview.setEnabled(true);

@@ -58,6 +58,10 @@ final class ReaderSession {
         if (!enabled) forget(context);
     }
 
+    static synchronized void clearBookmarks(Context context) {
+        preferences(context).edit().remove("bookmarks").apply();
+    }
+
     static synchronized void forget(Context context) {
         preferences(context).edit().clear().apply();
     }

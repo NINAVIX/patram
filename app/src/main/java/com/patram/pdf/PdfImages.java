@@ -92,7 +92,7 @@ final class PdfImages {
             throw new IOException("Expected a valid PNG");
         }
         // Bound the memory needed by the bitmap and the lossless encoder.
-        if ((long) options.outWidth * options.outHeight > 16_000_000L) {
+        if ((long) options.outWidth * options.outHeight > DocumentLimits.IMAGE_PIXELS) {
             throw new PngSizeLimit();
         }
         options.inJustDecodeBounds = false;
@@ -126,7 +126,7 @@ final class PdfImages {
         if (decoder==null) throw new IOException("Invalid image");
         try {
             int[] b=edit.region(exif,decoder.getWidth(),decoder.getHeight());
-            if ((long)(b[2]-b[0])*(b[3]-b[1])>16_000_000L) throw new CropLimit();
+            if ((long)(b[2]-b[0])*(b[3]-b[1])>DocumentLimits.IMAGE_PIXELS) throw new CropLimit();
             Bitmap region=decoder.decodeRegion(new android.graphics.Rect(b[0],b[1],b[2],b[3]),null);
             if (region==null) throw new IOException("Invalid crop");
             try {return LosslessFactory.createFromImage(pdf,region);}
@@ -138,6 +138,11 @@ final class PdfImages {
                       File output, BooleanSupplier canceled, IntConsumer progress) throws IOException {
         float width = landscape ? paper.getHeight() : paper.getWidth();
         float height = landscape ? paper.getWidth() : paper.getHeight();
+        toPdf(images,edits,new PhotoLayout(width,height,margin,PhotoLayout.Fit.CONTAIN),output,canceled,progress);
+    }
+
+    static void toPdf(List<File> images,List<ImageEdit> edits,PhotoLayout layout,
+                      File output,BooleanSupplier canceled,IntConsumer progress) throws IOException {
         try (PDDocument pdf = new PDDocument(com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly()
                 .setTempDir(output.getParentFile()))) {
             int index = 0;
@@ -150,13 +155,16 @@ final class PdfImages {
                 boolean sideways = orientation >= 5 && orientation <= 8;
                 int imageWidth = sideways ? image.getHeight() : image.getWidth();
                 int imageHeight = sideways ? image.getWidth() : image.getHeight();
-                float scale = Math.min((width - margin * 2) / imageWidth, (height - margin * 2) / imageHeight);
-                float w = imageWidth * scale;
-                float h = imageHeight * scale;
-                PDPage page = new PDPage(new PDRectangle(width, height));
+                var box=layout.place(imageWidth,imageHeight);
+                PDPage page=new PDPage(new PDRectangle(box.width(),box.height()));
                 pdf.addPage(page);
                 try (PDPageContentStream content = new PDPageContentStream(pdf, page)) {
-                    content.drawImage(image, imagePlacement(orientation, (width - w) / 2, (height - h) / 2, w, h));
+                    if(layout.margin()>0 && layout.fit()==PhotoLayout.Fit.COVER) {
+                        float m=layout.margin();
+                        content.addRect(m,m,box.width()-2*m,box.height()-2*m);
+                        content.clip();
+                    }
+                    content.drawImage(image,imagePlacement(orientation,box.x(),box.y(),box.imageWidth(),box.imageHeight()));
                 }
                 progress.accept(++index);
             }

@@ -94,6 +94,32 @@ public class DocumentTest {
         assertEquals(4,PdfInput.pageCount(unlocked));
     }
 
+    @Test public void unlockAboveOldLimitWithKnownOwnerPassword() throws Exception {
+        File large=tmp.newFile("large.pdf");
+        try(var pdf=new PDDocument(com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly().setTempDir(tmp.getRoot()))){
+            var page=new PDPage();
+            pdf.addPage(page);
+            var stream=new com.tom_roush.pdfbox.pdmodel.common.PDStream(pdf);
+            byte[] block=new byte[32768];
+            java.util.Arrays.fill(block,(byte)' ');
+            try(var out=stream.createOutputStream()){
+                for(int i=0;i<26*32;i++)out.write(block);
+            }
+            page.setContents(stream);
+            pdf.save(large);
+        }
+        PdfUtilities.write(large,"Protect PDF","temporary-test","",output);
+        assertTrue(output.length()>25L*1024*1024);
+        try(var files=new InputFiles()){
+            File selected=files.stage(tmp.getRoot(),Files.newInputStream(output.toPath()),
+                    InputFiles.utilityLimit("Remove password"),()->false);
+            File unlocked=tmp.newFile("large-unlocked.pdf");
+            PdfUtilities.write(selected,"Remove password","temporary-test","",unlocked);
+            assertEquals(1,PdfInput.pageCount(unlocked));
+            try(var check=PdfInput.open(unlocked)){assertFalse(check.isEncrypted());}
+        }
+    }
+
     @Test public void corruptAndNonPdfFilesAreRejected() throws Exception {
         Files.write(output.toPath(),"plain text".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         assertThrows(PdfInput.UnsupportedFile.class,()->PdfInput.pageCount(output));

@@ -40,7 +40,7 @@ final class PdfPrintAdapter extends android.print.PrintDocumentAdapter {
                 }
                 if (pages.size() == pageCount) Files.copy(file.toPath(), stream);
                 else {
-                    copy = File.createTempFile("print-", ".pdf", cache);
+                    copy = TemporaryFiles.create(TemporaryFiles.Kind.PRINT, ".pdf", cache);
                     PdfPages.printSubset(file, new ArrayList<>(pages), copy);
                     Files.copy(copy.toPath(), stream);
                 }

@@ -11,6 +11,16 @@ import static org.junit.Assert.*;
 public class TemporaryFilesTest {
     @Rule public TemporaryFolder temp = new TemporaryFolder();
 
+    @Test public void generatedFilesMatchCleanupRules() throws Exception {
+        for(var kind:TemporaryFiles.Kind.values()){
+            boolean reader=kind==TemporaryFiles.Kind.READ || kind==TemporaryFiles.Kind.SELECTED;
+            String suffix=kind==TemporaryFiles.Kind.EXPORT || kind==TemporaryFiles.Kind.PATRAM_INPUT?".tmp":".pdf";
+            File generated=TemporaryFiles.create(kind,suffix,temp.getRoot());
+            new TemporaryFiles().scan(temp.getRoot(),reader,new HashSet<>(),Long.MAX_VALUE,true);
+            assertFalse(kind.name(),generated.exists());
+        }
+    }
+
     private File sample(String name) throws Exception {
         File file = temp.newFile(name);
         Files.write(file.toPath(), new byte[31]);
@@ -48,5 +58,19 @@ public class TemporaryFilesTest {
         new TemporaryFiles().scan(temp.getRoot(), true, keep, cutoff, true);
         assertFalse(old.exists());
         assertTrue(active.exists() && recent.exists() && unrelated.exists());
+    }
+
+    @Test public void trialCleanupChecksAgeOwnershipAndFilename() throws Exception {
+        File old=sample("compressed-trial-123.pdf");
+        File active=sample("compressed-trial-124.pdf");
+        File recent=sample("compressed-trial-125.pdf");
+        File other=sample("compressed-trial-report.pdf");
+        long cutoff=System.currentTimeMillis()-TemporaryFiles.DAY;
+        for(File f:java.util.List.of(old,active,other))assertTrue(f.setLastModified(cutoff-10000));
+        var stats=new TemporaryFiles();
+        stats.scan(temp.getRoot(),false,java.util.Set.of(active),cutoff,true);
+        assertEquals(31,stats.freed);
+        assertFalse(old.exists());
+        assertTrue(active.exists() && recent.exists() && other.exists());
     }
 }

@@ -210,6 +210,10 @@ public class RenderTest {
         assertEquals(1,PdfInput.pageCount(output));
         assertTrue(output.length()<original);
         for(long target:new long[]{100000,200000,1000000}) {
+            if(original<=target){
+                assertEquals(-1,PdfCompression.custom(input,90,target,output,()->false,n->fail()));
+                continue;
+            }
             assertEquals(0,PdfCompression.custom(input,90,target,output,()->false,n->{}));
             assertTrue(output.length()<=target);
             assertEquals(1,PdfInput.pageCount(output));
@@ -247,6 +251,33 @@ public class RenderTest {
         try(var zip=new java.util.zip.ZipFile(word)) {
             assertNotNull(zip.getEntry("word/media/image1.png"));
             assertNotNull(zip.getEntry("word/_rels/document.xml.rels"));
+        }
+    }
+
+    @Test public void borderlessMixedPagesAndCustomPaper() throws Exception {
+        File input=tmp.newFile("wide.png"),out=tmp.newFile("sheet.pdf");
+        Bitmap source=Bitmap.createBitmap(400,200,Bitmap.Config.ARGB_8888);
+        source.eraseColor(Color.BLUE);
+        try(var stream=new java.io.FileOutputStream(input)){
+            assertTrue(source.compress(Bitmap.CompressFormat.PNG,100,stream));
+        } finally {source.recycle();}
+        var files=java.util.List.of(input,input);
+        var edits=java.util.List.of(ImageEdit.ORIGINAL,ImageEdit.ORIGINAL.clockwise());
+        for(var layout:java.util.List.of(new PhotoLayout(0,0,0,PhotoLayout.Fit.CONTAIN),
+                new PhotoLayout(300,300,0,PhotoLayout.Fit.COVER),new PhotoLayout(300,300,0,PhotoLayout.Fit.STRETCH),
+                new PhotoLayout(300,300,0,PhotoLayout.Fit.CONTAIN))){
+            PdfImages.toPdf(files,edits,layout,out,()->false,n->{});
+            assertEquals(2,PdfInput.pageCount(out));
+            for(int page=0;page<2;page++){
+                Bitmap image=PdfPreview.render(out,page,600,600);
+                assertNotNull(image);
+                try {
+                    assertEquals(layout.width()==0?(page==0?2f:0.5f):1f,(float)image.getWidth()/image.getHeight(),0.01f);
+                    boolean bars=layout.width()>0 && layout.fit()==PhotoLayout.Fit.CONTAIN;
+                    assertEquals(bars,Color.red(image.getPixel(5,5))>200);
+                    assertTrue(Color.red(image.getPixel(image.getWidth()/2,image.getHeight()/2))<30);
+                } finally {image.recycle();}
+            }
         }
     }
 }

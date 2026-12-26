@@ -1,16 +1,15 @@
-Patram 1.8.0 (version code 52)
+Patram 1.9.0 (version code 53)
 
 Reader
-- Jump to a page from thumbnails, browse two pages side by side and see reading progress.
-- Improved navigation, session recovery and accessibility controls.
+- Jump between pages with the thumbnail strip, slider and page controls.
+- Choose vertical scrolling, horizontal swiping or two-page reading. Pinch to zoom and use Comfort for warm paper or Focus for fullscreen reading.
+- Clear local reader bookmarks without changing the original PDFs.
 
-Compression
-- Aim for 100 KB, 200 KB or 1 MB, or choose JPEG quality from 10% to 95%.
-- Compare the original and processed pages side by side before saving.
-- Size targets are best effort. Check the result before saving.
+PDF tools
+- Match PDF pages to photos for borderless output, or set custom dimensions. Preview each page and see an estimated file size.
+- Enter a compression target in KB or MB, follow attempts and compare details with synchronized zoom and pan. Some images may be skipped and targets are not guaranteed.
+- Save signatures privately for reuse if you choose. Delete them from the signature picker.
+- Resume unfinished form and metadata edits, undo checkbox changes and review batch output pages before saving.
 
-Editing and maintenance
-- Undo and redo text edits in forms, metadata, bookmarks and ZIP names.
-- Control automatic cleanup of expired temporary files in About.
-- Open troubleshooting help or manually check GitHub for updates.
-- Improved background task handling and recovery for unfinished work.
+Compatibility
+- Android 8.0 or later. Install over the previous official GitHub build to keep your settings.

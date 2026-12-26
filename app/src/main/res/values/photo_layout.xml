@@ -1,0 +1,16 @@
+<resources>
+    <string name="photo_match">Match each image · no cropping</string>
+    <string name="photo_custom">Custom dimensions</string>
+    <string name="photo_width">Width (mm)</string>
+    <string name="photo_height">Height (mm)</string>
+    <string name="photo_fit">Image sizing</string>
+    <string name="photo_contain">Fit · keep the entire image</string>
+    <string name="photo_cover">Fill · crop edges to fit</string>
+    <string name="photo_stretch">Stretch · may distort the image</string>
+    <string name="photo_bounds">Enter a width and height from 20 to 1000 mm.</string>
+    <string name="photo_loading">Preparing page preview…</string>
+    <string name="photo_failed">Cannot preview this image. Check the image or adjust its crop.</string>
+    <string name="photo_page">Page %1$d of %2$d</string>
+    <string name="photo_dimensions">%1$.1f × %2$.1f mm</string>
+    <string name="photo_no_bars">Use no margins to place the image edge to edge.</string>
+</resources>

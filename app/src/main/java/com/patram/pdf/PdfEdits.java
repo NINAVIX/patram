@@ -36,7 +36,9 @@ final class PdfEdits {
         }
     }
 
-    record Field(String name, String value, boolean checkbox) {}
+    record Field(String name, String value, boolean checkbox, boolean password) {
+        Field(String name,String value,boolean checkbox){this(name,value,checkbox,false);}
+    }
 
     static void cropSelection(File sourceFile, List<Integer> pages, float[] selection, File output,
                               BooleanSupplier canceled, IntConsumer progress) throws IOException {
@@ -100,8 +102,8 @@ final class PdfEdits {
             if (form == null || form.hasXFA()) return fields;
             for (var field : form.getFieldTree()) {
                 if (field.isReadOnly()) continue;
-                if (field instanceof PDTextField) {
-                    fields.add(new Field(field.getFullyQualifiedName(), field.getValueAsString(), false));
+                if (field instanceof PDTextField text) {
+                    fields.add(new Field(field.getFullyQualifiedName(), field.getValueAsString(), false,text.isPassword()));
                 } else if (field instanceof PDCheckBox box) {
                     fields.add(new Field(field.getFullyQualifiedName(), Boolean.toString(box.isChecked()), true));
                 }

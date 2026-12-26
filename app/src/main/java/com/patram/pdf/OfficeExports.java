@@ -50,7 +50,7 @@ final class OfficeExports {
             }
             OfficeLayout reader=new OfficeLayout();
             boolean found=false;
-            File body=workbook?null:File.createTempFile("export-",".tmp",output.getParentFile());
+            File body=workbook?null:TemporaryFiles.create(TemporaryFiles.Kind.EXPORT,".tmp",output.getParentFile());
             StringBuilder media=new StringBuilder();
             int imageId=0;
             try {

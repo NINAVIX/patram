@@ -59,27 +59,53 @@ final class PdfCompression {
     // Returns the first optimized page, or -1 when there are no savings.
     static int write(File sourceFile, Preset preset, File output, BooleanSupplier canceled,
                      IntConsumer progress) throws IOException {
-        return write(sourceFile,new Settings(preset.longEdge,preset.quality,preset==Preset.LIGHT),output,canceled,progress);
+        return write(sourceFile,preset,output,canceled,progress,new Report());
     }
 
-    private record Settings(int longEdge,float quality,boolean light) {}
+    static final class Report {
+        int skipped;
+        int attempt;
+        static final int[] EDGES={2400,1800,1300,950,680};
+    }
+
+    static int write(File sourceFile,Preset preset,File output,BooleanSupplier canceled,IntConsumer progress,Report report) throws IOException {
+        return write(sourceFile,new Settings(preset.longEdge,preset.quality,preset==Preset.LIGHT,report),output,canceled,progress);
+    }
+
+    private record Settings(int longEdge,float quality,boolean light,Report report) {}
+
+    static boolean alreadyFits(long bytes,long target) {
+        return target>0 && bytes>0 && bytes<=target;
+    }
 
     static int custom(File input,int quality,long target,File output,BooleanSupplier stop,IntConsumer progress) throws IOException {
+        return custom(input,quality,target,output,stop,progress,new Report());
+    }
+
+    static int custom(File input,int quality,long target,File output,BooleanSupplier stop,IntConsumer progress,Report report) throws IOException {
         if (quality<10 || quality>95 || target<0) throw new IllegalArgumentException();
-        if(target==0) return write(input,new Settings(2400,quality/100f,false),output,stop,progress);
+        checkCanceled(stop);
+        if(alreadyFits(input.length(),target)) return -1;
+        if(target==0) return write(input,new Settings(2400,quality/100f,false,report),output,stop,progress);
         int best=-1;
-        File trial=File.createTempFile("compressed-trial-", ".pdf",output.getParentFile());
+        File trial=TemporaryFiles.create(TemporaryFiles.Kind.COMPRESSED_TRIAL, ".pdf",output.getParentFile());
         try {
-            for(int edge:new int[]{2400,1800,1300,950,680}) {
+            int bestSkipped=0;
+            for(int edge:Report.EDGES) {
+                report.attempt++;
+                report.skipped=0;
+                progress.accept(0);
                 checkCanceled(stop);
-                int changed=write(input,new Settings(edge,quality/100f,false),trial,stop,progress);
+                int changed=write(input,new Settings(edge,quality/100f,false,report),trial,stop,progress);
                 if(changed>=0 && (best<0 || trial.length()<output.length())) {
                     java.nio.file.Files.copy(trial.toPath(),output.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     best=changed;
+                    bestSkipped=report.skipped;
                     if(output.length()<=target) break;
                 }
                 quality=Math.max(10,quality-17);
             }
+            if(best>=0) report.skipped=bestSkipped;
             return best;
         } finally { trial.delete(); }
     }
@@ -172,7 +198,14 @@ final class PdfCompression {
             if (!(resources.getXObject(name) instanceof PDImageXObject image)) continue;
             Object imageKey = image.getCOSObject();
             if (!replacements.containsKey(imageKey)) {
-                replacements.put(imageKey, recompress(document, image, preset, canceled));
+                try {
+                    replacements.put(imageKey, recompress(document, image, preset, canceled));
+                } catch (InterruptedIOException stop) { throw stop; }
+                catch (IOException | RuntimeException unsupported) {
+                    checkCanceled(canceled);
+                    preset.report.skipped++;
+                    replacements.put(imageKey,null);
+                }
             }
             PDImageXObject smaller = replacements.get(imageKey);
             if (smaller != null) {
@@ -269,18 +302,20 @@ final class PdfCompression {
         var stream = image.getCOSObject();
         int width = image.getWidth();
         int height = image.getHeight();
-        if (width <= 0 || height <= 0 || (long) width * height > 16_000_000L
+        if (width <= 0 || height <= 0 || (long) width * height > DocumentLimits.IMAGE_PIXELS
                 || !replaceable(stream)
-                || stream.getLength() < (preset.light ? 8192 : 2048) || image.isStencil()
+                || image.isStencil()
                 || stream.containsKey(COSName.MASK) || !opaqueMask(stream, width, height, canceled)
                 || stream.containsKey(COSName.getPDFName("SMaskInData"))
                 || stream.containsKey(COSName.getPDFName("Alternates"))
                 || image.getBitsPerComponent() != 8 || !(image.getColorSpace() instanceof PDDeviceRGB)) {
+            preset.report.skipped++;
             return null;
         }
         checkCanceled(canceled);
+        if(stream.getLength() < (preset.light ? 8192 : 2048)) return null;
         Bitmap original = decode(image, width, height, preset.longEdge);
-        if (original == null) return null;
+        if (original == null) { preset.report.skipped++; return null; }
         double scale = Math.min(1d, (double) preset.longEdge / Math.max(width, height));
         Bitmap resized = original;
         try {

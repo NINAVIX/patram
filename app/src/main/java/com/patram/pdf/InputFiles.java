@@ -10,6 +10,14 @@ import java.util.function.BooleanSupplier;
 
 /** Private input snapshots. All operations run on the editor's serial worker. */
 final class InputFiles implements AutoCloseable {
+    static final int PDF_BYTES = DocumentLimits.EDIT_BYTES;
+    static final int IMAGE_BYTES = DocumentLimits.IMAGE_BYTES;
+    private static final int REPAIR_BYTES = DocumentLimits.REPAIR_BYTES;
+
+    static int utilityLimit(String tool) {
+        return "Remove password".equals(tool) ? PDF_BYTES : REPAIR_BYTES;
+    }
+
     static final class SizeLimitExceeded extends IOException {}
     static final class ReadCanceled extends IOException {}
 
@@ -27,7 +35,7 @@ final class InputFiles implements AutoCloseable {
         boolean complete = false;
         try {
             try (InputStream input = source) {
-                file = File.createTempFile("patram-input-", ".tmp", directory);
+                file = TemporaryFiles.create(TemporaryFiles.Kind.PATRAM_INPUT, ".tmp", directory);
                 try (var out = Files.newOutputStream(file.toPath())) {
                     byte[] buffer = new byte[32768];
                     long remaining = limit;

@@ -212,7 +212,7 @@ final class PdfGrayscale {
                         out.write(row);
                     }
                 }
-            } else if (!cmyk && COSName.DCT_DECODE.equals(filter) && (long)w*h<=16_000_000L) {
+            } else if (!cmyk && COSName.DCT_DECODE.equals(filter) && (long)w*h<=DocumentLimits.IMAGE_PIXELS) {
                 // Android PDFBox leaves DCT bytes compressed in createInputStream().
                 Bitmap bitmap=image.getOpaqueImage();
                 if (bitmap==null) throw new Unsupported();

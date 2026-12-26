@@ -53,7 +53,16 @@ public class CompressionSafetyTest {
             page.setContents(content);
             pdf.save(source);
         }
-        assertEquals(0,PdfCompression.write(source,PdfCompression.Preset.EXTREME,output,()->false,n->{}));
+        var report=new PdfCompression.Report();
+        assertEquals(0,PdfCompression.write(source,PdfCompression.Preset.EXTREME,output,()->false,n->{},report));
+        assertEquals(1,report.skipped);
+        var attempts=new java.util.ArrayList<Integer>();
+        var goal=new PdfCompression.Report();
+        assertEquals(0,PdfCompression.custom(source,90,1,output,()->false,n->{
+            if(n==0) attempts.add(goal.attempt);
+        },goal));
+        assertEquals(java.util.Arrays.asList(1,2,3,4,5),attempts);
+        assertEquals(1,goal.skipped);
         try (var pdf=PdfInput.open(output)) {
             var image=pdf.getPage(0).getResources().getXObject(key).getCOSObject();
             assertEquals(17,image.getInt(structure));
@@ -111,5 +120,52 @@ public class CompressionSafetyTest {
                     ()->PdfCompression.save(document,result,()->checks.incrementAndGet()>3));
             assertTrue(result.length()<512*1024);
         }
+    }
+
+    @Test public void restoreCompressionThroughRealDraftFilter(){
+        for(int mode=0;mode<=4;mode++){
+            Workspace w=new Workspace(new File("."));
+            w.compression(PdfCompression.Preset.EXTREME,true,mode,37);
+            w.put("filename","not part of a tool draft");
+            Workspace recovered=w.recoverDraft();
+            assertEquals(mode,recovered.compressionMode());
+            assertEquals(37,recovered.compressionQuality());
+            assertEquals(mode==0,recovered.flattenCompression());
+            assertEquals("",recovered.get("filename"));
+        }
+    }
+
+    @Test public void legacyCompressionModesAndInvalidValues(){
+        Workspace w=new Workspace(new File("."));
+        w.compression(PdfCompression.Preset.STRONG,false);
+        w.put("sizeMode",4);
+        w.put("jpegQuality",95);
+        assertEquals(4,w.recoverDraft().compressionMode());
+        assertEquals(95,w.recoverDraft().compressionQuality());
+        w.put("sizeMode",-1);
+        w.put("jpegQuality","invalid");
+        assertEquals(0,w.recoverDraft().compressionMode());
+        assertEquals(75,w.recoverDraft().compressionQuality());
+    }
+
+    @Test public void alreadySmallFilesSkipAllWork() throws Exception {
+        File input=File.createTempFile("target-test-", ".pdf");
+        File output=new File(input.getParentFile(),input.getName()+".output");
+        try {
+            java.nio.file.Files.write(input.toPath(),new byte[100000]);
+            for(long target:new long[]{100000,200000,1000000}){
+                assertEquals(-1,PdfCompression.custom(input,90,target,output,()->false,n->fail()));
+                assertFalse(output.exists());
+            }
+            assertFalse(PdfCompression.alreadyFits(100001,100000));
+            assertFalse(PdfCompression.alreadyFits(1,0));
+        } finally {input.delete();output.delete();}
+    }
+
+    @Test public void unlockUsesEditorLimitWithoutRaisingRepairOrImageLimits(){
+        assertEquals(50*1024*1024,InputFiles.PDF_BYTES);
+        assertEquals(InputFiles.PDF_BYTES,InputFiles.utilityLimit("Remove password"));
+        assertEquals(25*1024*1024,InputFiles.utilityLimit("Repair PDF"));
+        assertEquals(25*1024*1024,InputFiles.IMAGE_BYTES);
     }
 }

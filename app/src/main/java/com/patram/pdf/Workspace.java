@@ -55,6 +55,37 @@ final class Workspace {
         return result;
     }
 
+    Workspace recoverDraft() {
+        Workspace draft = new Workspace(directory);
+        state.forEach((key,value) -> {
+            if (key.startsWith("draft") || key.startsWith("value") || key.equals("editing")
+                    || key.startsWith("ink.") || key.equals("inkCount") || key.startsWith("crop")
+                    || key.equals("overlayAngle")) draft.put(key,value);
+        });
+        // v1.8.0 saved these outside the draft namespace.
+        if ("Compress PDF".equals(get("draft"))) {
+            draft.put("draftSizeMode", compressionMode());
+            draft.put("draftJpegQuality", compressionQuality());
+        }
+        return draft;
+    }
+
+    int compressionMode() {
+        int mode=number("draftSizeMode",number("sizeMode",0));
+        return mode>=0 && mode<=6 ? mode : 0;
+    }
+
+    int compressionQuality() {
+        int quality=number("draftJpegQuality",number("jpegQuality",75));
+        return quality>=10 && quality<=95 ? quality : 75;
+    }
+
+    void compression(PdfCompression.Preset preset, boolean flatten, int mode, int quality) {
+        compression(preset,flatten && mode==0);
+        put("draftSizeMode",mode);
+        put("draftJpegQuality",quality);
+    }
+
     void compression(PdfCompression.Preset preset, boolean flatten) {
         put("draft", "Compress PDF");
         put("draftCompression", preset.name());

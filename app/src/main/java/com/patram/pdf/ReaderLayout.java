@@ -6,6 +6,20 @@ import java.util.function.IntToDoubleFunction;
 final class ReaderLayout {
     private ReaderLayout() {}
 
+    static float fitWidth(float width,float height,double left,double right,boolean pair) {
+        return (float)Math.max(1,Math.min(width/(pair?2:1),height/Math.max(left,right)));
+    }
+
+    static double readThrough(int page,double offset,double height) {
+        return page+Math.max(0,Math.min(1,offset/Math.max(1,height)));
+    }
+
+    static double percentage(double read,int count) {
+        if (count<=0 || read<=0) return 0;
+        if (read>=count) return 100;
+        return Math.min(99.99,Math.round(read*10000/count)/100.0);
+    }
+
     static int pageAt(double[] tops, double offset) {
         int index = Arrays.binarySearch(tops, offset);
         return Math.max(0, Math.min(tops.length - 1, index >= 0 ? index : -index - 2));
@@ -35,7 +49,7 @@ final class ReaderLayout {
 
     static int pixelBudget(int bytes, int count) {
         // Reserve space for a page in transit and never exceed the single-page limit.
-        return Math.max(1, Math.min(4_000_000, bytes / 4 / Math.max(2, count + 1)));
+        return Math.max(1, Math.min(DocumentLimits.PREVIEW_PIXELS, bytes / 4 / Math.max(2, count + 1)));
     }
 
     static float zoomPan(float pan, float center, float focus, float before, float after) {

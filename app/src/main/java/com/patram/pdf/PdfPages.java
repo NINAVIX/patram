@@ -96,7 +96,7 @@ final class PdfPages {
             int part = 0;
             for (List<Integer> group : groups) {
                 if (canceled.getAsBoolean()) throw new IOException("Canceled");
-                File pdf = File.createTempFile("part-", ".pdf", output.getParentFile());
+                File pdf = TemporaryFiles.create(TemporaryFiles.Kind.PART, ".pdf", output.getParentFile());
                 try {
                     writePages(sourceFile, group, java.util.Collections.emptySet(), 0, pdf, false);
                     zip.putNextEntry(new ZipEntry("part-" + (++part) + ".pdf"));

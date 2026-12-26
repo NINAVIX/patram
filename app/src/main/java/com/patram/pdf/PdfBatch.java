@@ -25,7 +25,7 @@ final class PdfBatch {
             for (int index : indices) {
                 if (canceled.getAsBoolean()) throw new InterruptedIOException();
                 Input input = inputs.get(index);
-                File output = File.createTempFile("batch-", ".pdf", directory);
+                File output = TemporaryFiles.create(TemporaryFiles.Kind.BATCH, ".pdf", directory);
                 boolean keep = false;
                 try {
                     keep = operation.write(input.sourceFile(), output);

@@ -32,3 +32,9 @@ Keep provider access and document processing outside view callbacks where possib
 Preserve existing workspace keys when changing the storage format or supply a migration.
 ExportQueueTest covers selection and restoration. ExportFileTest covers provider failures.
 Run the local unit suite with the Gradle task :app:testDebugUnitTest. Android picker, printing and sharing flows also need device testing.
+
+## Editor boundaries and compatibility
+
+MergeActivity coordinates the editor lifecycle. ImportController inspects staged files, ExportController owns pending output creation and failure cleanup, and BatchController coordinates pinned inputs and page previews. SignaturePanel owns the drawing UI. EditTool separates typed operations from legacy saved names. DocumentLimits holds shared size budgets. TemporaryFiles validates generated names against the cleanup rules.
+
+The Java deprecation audit identified legacy window insets, system bar flags and colours, soft input resizing, bitmap region decoding and picker result callbacks. ReaderActivity now uses Activity Result launchers for opening and saving. Keep the API 26 fallback paths covered by the compatibility matrix. Changes to the remaining editor picker callbacks require testing cancellation, process death and pending export recovery. Test edge-to-edge dialogs and keyboard visibility before replacing older window flags.

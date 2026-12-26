@@ -57,6 +57,9 @@ jobs:
             sleep "$delay"
           done
 
+      - name: Verify cleanup and draft recovery test reports
+        run: python3 scripts/check-recovery.py
+
       - name: Check release privacy settings
         run: python3 scripts/check-privacy.py app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
 

@@ -40,7 +40,7 @@ Before publishing, check the following manually with non-sensitive files.
 
 Run `python scripts/check-release.py` from the project root to compare Gradle, release notes, changelog, F-Droid metadata and website download links.
 
-For a signed build, run `python scripts/check-release.py --tag v1.8.0 --assets ../` with the actual tag and directory containing the release APK and SHA256 text file. Set ANDROID_HOME or pass --build-tools with the SDK build-tools directory. This also checks the APK package, version, checksum and signing certificate. No signing secrets are needed.
+For a signed build, run `python scripts/check-release.py --tag v1.9.0 --assets ../` with the actual tag and directory containing the release APK and SHA256 text file. Set ANDROID_HOME or pass --build-tools with the SDK build-tools directory. This also checks the APK package, version, checksum and signing certificate. No signing secrets are needed.
 
 Run `./gradlew :app:connectedDebugAndroidTest` on a test device or emulator to exercise the image-heavy PDF fixture at all three compression levels. Building the test APK alone does not execute this check.
 
@@ -52,3 +52,16 @@ Run `./gradlew :app:connectedDebugAndroidTest` on a test device or emulator to e
 - Edit two metadata fields. Undo across the field boundary, redo, then type a new value. Redo should be disabled. Repeat with a form, bookmark and ZIP name. Password fields must not enter this history.
 - Under About, change automatic cleanup, restart the process and check that the preference persists. Use only disposable stale files. Verify the active reader and unsaved exports remain intact.
 - The release check runs only on request. Test offline and online, and confirm that opening a release requires a second tap. ReleaseCheckTest covers numeric version ordering and malformed tags without using the network.
+
+## Extended device checks
+
+Use a disposable emulator. The tests in app/src/deviceQa open external pickers and replace the QA workspace. The isolated build uses com.patram.pdf.qa24 and separate build outputs. Never use a personal document for these checks.
+
+1. Run `bash gradlew -I scripts/qa.gradle :app:assembleDebug :app:assembleDebugAndroidTest`.
+2. Install both APKs from app/build/qa24/outputs/apk with adb. Use a fresh emulator and leave it unlocked.
+3. Run `bash scripts/device-qa.sh`. The script checks three private workspace checkpoints across separate instrumentation processes, runs the extended suite, and repeats reader navigation and visibility tests at 150% and 200% font scale. It restores the original font setting on exit.
+4. To repeat in GitHub Actions, use **Android compatibility** and select **Run workflow**. Each API from 26 through 29 uses a disposable emulator. The checks require Android SDK access and hardware virtualization.
+
+Use TalkBack to check both thumbnail views and confirm that the next and previous actions move a full spread. Check large-font layouts for text clipping in portrait and landscape. The automated assertions check bounds and navigation, not spoken feedback or visual appearance.
+
+For release builds, run `python3 scripts/check-recovery.py` after the standard debug unit tests. The checker requires passing cleanup and compression recovery tests.

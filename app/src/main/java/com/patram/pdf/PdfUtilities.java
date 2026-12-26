@@ -124,7 +124,7 @@ final class PdfUtilities {
                 collectImages(form.getResources(), seen, zip, result, canceled);
             } else if (object instanceof PDImageXObject image && seen.add(image.getCOSObject())) {
                 if (image.isStencil()) { result.masks++; continue; }
-                if ((long)image.getWidth()*image.getHeight()>16_000_000L) { result.oversized++; continue; }
+                if ((long)image.getWidth()*image.getHeight()>DocumentLimits.IMAGE_PIXELS) { result.oversized++; continue; }
                 android.graphics.Bitmap bitmap;
                 try { bitmap=image.getImage(); }
                 catch (IOException | RuntimeException failure) { result.unreadable++; continue; }
@@ -156,9 +156,13 @@ final class PdfUtilities {
     static final class OwnerRequired extends IOException {}
 
     static void write(File sourceFile, String tool, String first, String second, File output) throws IOException {
-        try (PDDocument pdf = PdfInput.open(sourceFile, tool.equals("Remove password") ? first : "")) {
+        write(sourceFile,EditTool.from(tool),first,second,output);
+    }
+
+    static void write(File sourceFile,EditTool tool,String first,String second,File output) throws IOException {
+        try (PDDocument pdf = PdfInput.open(sourceFile, (tool==EditTool.UNLOCK) ? first : "")) {
             if (pdf.getNumberOfPages() < 1) throw new IOException("No readable pages");
-            if (tool.equals("Export text")) {
+            if ((tool==EditTool.EXPORT)) {
                 if (!pdf.getCurrentAccessPermission().canExtractContent()) throw new IOException("Restricted PDF");
                 String text = new PDFTextStripper().getText(pdf);
                 if (!hasVisibleText(text)) throw new OfficeExports.NoSelectableText();
@@ -166,22 +170,22 @@ final class PdfUtilities {
                 return;
             }
             PdfInput.requireUnsigned(pdf);
-            if (tool.equals("Protect PDF")) {
+            if ((tool==EditTool.PROTECT)) {
                 if (first.isEmpty()) throw new IOException("Password required");
                 var policy = new StandardProtectionPolicy(first, first,
                         new AccessPermission());
                 policy.setEncryptionKeyLength(256);
                 policy.setPreferAES(true);
                 pdf.protect(policy);
-            } else if (tool.equals("Remove password")) {
+            } else if ((tool==EditTool.UNLOCK)) {
                 if (!pdf.isEncrypted()) throw new NotEncrypted();
                 if (!pdf.getCurrentAccessPermission().isOwnerPermission()) throw new OwnerRequired();
                 pdf.setAllSecurityToBeRemoved(true);
-            } else if (tool.equals("Edit metadata")) {
+            } else if ((tool==EditTool.METADATA)) {
                 var info = pdf.getDocumentInformation();
                 if (!first.equals(info.getTitle() == null ? "" : info.getTitle())) info.setTitle(first);
                 if (!second.equals(info.getAuthor() == null ? "" : info.getAuthor())) info.setAuthor(second);
-            } else if (tool.equals("Add bookmark")) {
+            } else if ((tool==EditTool.BOOKMARK)) {
                 int index = Integer.parseInt(second) - 1;
                 if (index < 0 || index >= pdf.getNumberOfPages()) throw new IOException("Page outside document");
                 var catalog = pdf.getDocumentCatalog();
@@ -206,7 +210,7 @@ final class PdfUtilities {
             }
             pdf.save(output);
         }
-        try (PDDocument check = PdfInput.open(output, tool.equals("Protect PDF") ? first : "")) {
+        try (PDDocument check = PdfInput.open(output, (tool==EditTool.PROTECT) ? first : "")) {
             if (check.getNumberOfPages() < 1) throw new IOException("Output has no readable pages");
         }
     }

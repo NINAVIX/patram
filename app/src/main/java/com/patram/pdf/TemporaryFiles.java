@@ -10,8 +10,24 @@ final class TemporaryFiles {
     static final long DAY = 86_400_000L;
     private static final Pattern WORK = Pattern.compile(
             "(preview-[0-9]+[.](pdf|jpg|txt|zip|docx|xlsx|tmp)|(patram-input-|export-|PDFBox)[0-9]+[.]tmp|"
-            + "(grayscale|pages|batch|part|placement|compressed|merged|print|preview|mark-preview|render|gray-source)-[0-9]+[.](pdf|zip))");
+            + "(grayscale|pages|batch|part|placement|compressed|compressed-trial|merged|print|preview|mark-preview|render|gray-source)-[0-9]+[.](pdf|zip))");
     private static final Pattern READ = Pattern.compile("(selected|read)-[0-9]+[.]pdf");
+    enum Kind {
+        PREVIEW, PATRAM_INPUT, EXPORT, GRAYSCALE, PAGES, BATCH, PART, PLACEMENT, COMPRESSED,
+        COMPRESSED_TRIAL, MERGED, PRINT, SELECTED, READ;
+        String prefix(){return name().toLowerCase(java.util.Locale.ROOT).replace('_','-')+"-";}
+    }
+
+    static File create(Kind kind,String suffix,File directory) throws java.io.IOException {
+        if(kind==Kind.PREVIEW) {
+            suffix=suffix.toLowerCase(java.util.Locale.ROOT);
+            if(!WORK.matcher(kind.prefix()+"0"+suffix).matches()) suffix=".tmp";
+        }
+        if (!WORK.matcher(kind.prefix()+"0"+suffix).matches() && !READ.matcher(kind.prefix()+"0"+suffix).matches())
+            throw new java.io.IOException("Unsupported temporary file type");
+        return File.createTempFile(kind.prefix(),suffix,directory);
+    }
+
     long total, available, freed;
     int failures;
 

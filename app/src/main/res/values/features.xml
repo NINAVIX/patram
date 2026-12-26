@@ -1,8 +1,8 @@
 <resources>
     <string name="reader_drawer">Page thumbnails</string>
     <string name="reader_spread">Two-page view</string>
-    <string name="reader_progress">%1$d / %2$d · %3$d%%</string>
-    <string name="reader_progress_access">Page %1$d of %2$d, %3$d%%. Jump to page</string>
+    <string name="reader_progress">%1$d / %2$d · %3$s%%</string>
+    <string name="reader_progress_access">Page %1$d of %2$d, %3$s%%. Jump to page</string>
     <string name="reader_page_open">Open page %1$d of %2$d</string>
     <string name="reader_preview_error">Preview unavailable</string>
     <string name="size_goal">Target size (best effort)</string>
@@ -24,4 +24,34 @@
     <string name="help_body">Opening and editing\nSelect one PDF to edit it. For Merge or Compare, add a second PDF through Manage. Use Remove password with a password you know for locked files.\n\nReading\nOpen the reader menu for thumbnails or two-page view. Tap a page to return to it. Long-press selectable text to copy. Scans may have no text layer.\n\nCompression\nPick a preset, a target size or custom image quality. A target is an estimate. Text and already optimized files may not shrink. Compare the result before saving.\n\nSaving\nChoose a folder in the Android file picker. If you cancel, check Unsaved exports. Check free space and folder permissions if saving fails.\n\nPrivacy and support\nUse temporary file cleanup in About. When reporting a problem, describe the steps and include the error code if shown. Avoid sharing private documents.</string>
     <string name="crop_access">Crop preview. Use Edit crop to enter exact boundaries.</string>
     <string name="quality_access">Image quality %1$d%%</string>
+    <string name="reader_horizontal">Horizontal swipe</string>
+    <string name="reader_vertical">Vertical scroll</string>
+    <string name="reader_comfort">Eye comfort · Warm paper</string>
+    <string name="reader_normal">Turn off eye comfort</string>
+    <string name="reader_active">%1$s ✓</string>
+    <string name="strip_save">Save page</string>
+    <string name="strip_saved">Saved</string>
+    <string name="strip_comfort">Comfort</string>
+    <string name="strip_focus">Focus</string>
+    <string name="strip_previous">Previous page</string>
+    <string name="strip_next">Next page</string>
+    <string name="compare_gestures">Pinch or double-tap either page to zoom. Drag to compare the same area.</string>
+    <string name="goal_kb">Custom size (KB)</string>
+    <string name="goal_mb">Custom size (MB)</string>
+    <string name="goal_amount">Target size in selected units</string>
+    <string name="goal_invalid">Enter a positive size with up to three decimal places.</string>
+    <string name="goal_attempt">Compression attempt %1$d of %2$d</string>
+    <string name="goal_skipped">Embedded images left unchanged due to size, memory or format limits: %1$d.</string>
+    <string name="photo_estimated">\nEstimated PDF size: %1$s</string>
+    <string name="signature_keep">Save this signature privately on this device for reuse</string>
+    <string name="signature_library">Use a saved signature</string>
+    <string name="signature_empty">No saved signatures. Draw one and select the save option before placing it.</string>
+    <string name="signature_delete">Delete</string>
+    <string name="signature_confirm">Delete this saved signature?</string>
+    <string name="signature_full">Ten signatures saved. Delete one or turn off saving to continue.</string>
+    <string name="batch_preview">Preview output pages</string>
+    <string name="clear_reader_marks">Clear all reader bookmarks</string>
+    <string name="clear_reader_confirm">Remove local bookmarks for every document? Bookmarks embedded in PDF files will stay intact.</string>
+    <string name="reader_marks_cleared">Local reader bookmarks cleared</string>
+    <string name="reader_pair_access">Pages %1$d–%2$d of %3$d. Use the next or previous action to turn two pages.</string>
 </resources>

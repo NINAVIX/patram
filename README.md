@@ -5,14 +5,14 @@ Patram includes 31 PDF tools for Android 8.0 and later. No account, ads or subsc
 [Website](https://ninavix.github.io/patram/) · [Download the latest APK](https://github.com/NINAVIX/patram/releases/latest) · [Report an issue](https://github.com/NINAVIX/patram/issues/new/choose)
 
 - Read, search, save bookmarks across sessions and copy text from PDFs. Long-press a page or choose **Copy text** in the reader menu. Scans need an existing text layer.
-- Navigate by thumbnail, read two pages at once and track reading progress.
+- Navigate by thumbnail, swipe horizontally or scroll vertically. Zoom into a two-page spread, switch to warm paper or hide controls for fullscreen reading.
 - Compress toward a target size or adjust JPEG quality and compare the result before saving.
 - Compare PDFs side by side, organize pages and follow embedded outlines.
 - Edit in full screen with alignment guides, numeric positioning, undo and redo.
 - Convert to JPG, Word or Excel. Rotate or grayscale multiple PDFs and export a named ZIP.
 - Documents are processed locally. Web page conversion and manual GitHub update checks use the internet. See [Privacy](app/src/main/assets/privacy.txt).
 
-[What changed in 1.8.0](RELEASE-NOTES.txt) · [Tool coverage and testing](TESTING.md)
+[What changed in 1.9.0](RELEASE-NOTES.txt) · [Tool coverage and testing](TESTING.md)
 
 **Illustrated previews · Patram 1.5.2**
 

@@ -13,8 +13,17 @@ final class PrivateStorage {
         readers.put(owner, document);
     }
 
+    static android.content.SharedPreferences maintenance(Context context) {
+        return context.getSharedPreferences("maintenance",Context.MODE_PRIVATE);
+    }
+
+    static boolean automaticEnabled(Context context) {
+        return maintenance(context).getBoolean("cleanup",true);
+    }
+
     static synchronized TemporaryFiles inspect(Context context, boolean automatic, boolean remove) {
         TemporaryFiles result = new TemporaryFiles();
+        if (automatic && !automaticEnabled(context)) return result;
         Workspace workspace = new WorkspaceStore(context).load();
         File editor = workspace.directory;
         HashSet<File> keep = new HashSet<>(readers.values());

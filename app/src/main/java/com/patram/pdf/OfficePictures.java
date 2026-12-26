@@ -78,7 +78,7 @@ final class OfficePictures extends PDFStreamEngine {
              var renderer=new PdfRenderer(fd); var source=renderer.openPage(index)) {
             for (Box box:regions) {
                 if (canceled.getAsBoolean()) throw new InterruptedIOException();
-                float scale=(float)Math.min(2,Math.sqrt(4_000_000d/box.width()/box.height()));
+                float scale=(float)Math.min(2,Math.sqrt((double)DocumentLimits.PREVIEW_PIXELS/box.width()/box.height()));
                 int width=Math.max(1,Math.round(box.width()*scale)),height=Math.max(1,Math.round(box.height()*scale));
                 Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
                 try {

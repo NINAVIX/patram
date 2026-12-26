@@ -2,9 +2,9 @@ Patram processes PDFs on your device. It has no sign-in, ads, analytics SDK or a
 
 Local storage
 
-Patram keeps private copies of selected documents, drafts (including typed text and signature strokes), unsaved exports and batch results for recovery. Use Clear workspace to discard them after saving. Passwords are excluded from drafts.
+Patram keeps private copies of selected documents, drafts (including typed text and signature strokes), unsaved exports and batch results for recovery. Use Clear workspace to discard them after saving. PDF passwords and password fields are excluded from drafts. If you choose to save a reusable signature, it stays in private app storage separately from drafts. Delete it from the saved signature picker or clear app data.
 
-The reader can remember one active session, including your reading position. Saved page bookmarks stay on this device separately, indexed by a SHA-256 fingerprint of the PDF. They survive closing the reader. Remove bookmarks in the reader or clear app data to erase them all. About → Storage & privacy lets you disable resume, clear the saved position and remove eligible temporary copies from previous sessions. Closing the reader ends the session. Temporary copies may remain until cleanup. Clearing app data removes private work. Files exported elsewhere remain with the chosen provider.
+The reader can remember one active session, including your reading position. Saved page bookmarks stay on this device separately, indexed by a SHA-256 fingerprint of the PDF. They survive closing the reader. Use Clear all reader bookmarks in the reader menu to remove them without changing the PDFs. About → Storage & privacy lets you disable resume, clear the saved position and remove eligible temporary copies from previous sessions. Closing the reader ends the session. Temporary copies may remain until cleanup. Clearing app data removes private work. Files exported elsewhere remain with the chosen provider.
 
 Network and sharing
 

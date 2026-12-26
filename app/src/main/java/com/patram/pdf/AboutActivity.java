@@ -162,12 +162,12 @@ public final class AboutActivity extends Activity {
         }
         section(getString(R.string.ui_storage_privacy));
         LinearLayout storage = card();
-        var settings=getSharedPreferences("maintenance",MODE_PRIVATE);
+        var settings=PrivateStorage.maintenance(this);
         var cleanup=new com.google.android.material.materialswitch.MaterialSwitch(this);
         cleanup.setText(R.string.auto_cleanup);
         cleanup.setTextColor(style.ink);
         cleanup.setMinHeight(dp(48));
-        cleanup.setChecked(settings.getBoolean("cleanup",true));
+        cleanup.setChecked(PrivateStorage.automaticEnabled(this));
         cleanup.setOnCheckedChangeListener((v,value)->settings.edit().putBoolean("cleanup",value).apply());
         storage.addView(cleanup);
         storage.addView(text(getString(R.string.auto_explain),14,style.muted,false));
