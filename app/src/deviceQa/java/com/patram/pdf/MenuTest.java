@@ -53,11 +53,22 @@ public class MenuTest {
      try {
          var preview=MergeActivity.class.getDeclaredMethod("previewWebPage",String.class);
          preview.setAccessible(true);
+         android.widget.Button[] save=new android.widget.Button[1];
          ins.runOnMainSync(()->{
-             try { preview.invoke(act,"data:text/html,%3Ch1%3EPatram%20QA%3C%2Fh1%3E"); }
+             try { save[0]=(android.widget.Button)preview.invoke(act,"data:text/html,%3Ch1%3EPatram%20QA%3C%2Fh1%3E"); }
              catch(ReflectiveOperationException error) {throw new AssertionError(error);}
          });
-         clickAppButton(R.string.ui_print_save_as_pdf);
+         assertNotNull(save[0]);
+         QaSupport.await("enabled web print button",()->{
+             boolean[] clicked={false};
+             ins.runOnMainSync(()->{
+                 var button=save[0];
+                 if(button.isShown() && button.isEnabled() && button.hasWindowFocus()
+                         && c.getString(R.string.ui_print_save_as_pdf).contentEquals(button.getText()))
+                     clicked[0]=button.performClick();
+             });
+             return clicked[0];
+         });
          QaSupport.await("page setup",()->QaSupport.has(auto.getRootInActiveWindow(),c.getString(R.string.web_layout)));
          clickAppButton(android.R.string.ok);
          QaSupport.await("one rendered web page",()->QaSupport.printPreview(auto.getRootInActiveWindow(),1));
@@ -101,7 +112,11 @@ public class MenuTest {
  ((HomePanel)home.get(act)).run(tool);
  }catch(Exception ex){throw new RuntimeException(ex);}});
  try {
-     QaSupport.await(tool.name(),()->matches(tool,auto.getRootInActiveWindow(),f.getName()));
+     QaSupport.await(tool.name(),()->{
+         var root=auto.getRootInActiveWindow();
+         if(root!=null) root.refresh();
+         return matches(tool,root,f.getName());
+     });
      android.util.Log.i("PatramMenuQA",tool.name()+" verified");
  } catch(AssertionError e) { failures.add(tool.name()); }
  finally {

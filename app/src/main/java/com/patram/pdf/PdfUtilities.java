@@ -99,10 +99,24 @@ final class PdfUtilities {
         int skipped() { return oversized + masks + unreadable; }
     }
 
+    // Android 8 throws on close if a ZipOutputStream has no entries.
+    private static final class ImageArchive implements java.io.Closeable {
+        final File output;
+        ZipOutputStream stream;
+        ImageArchive(File output) { this.output = output; }
+        ZipOutputStream open() throws IOException {
+            if (stream == null) stream = new ZipOutputStream(Files.newOutputStream(output.toPath()));
+            return stream;
+        }
+        public void close() throws IOException {
+            if (stream != null) stream.close();
+        }
+    }
+
     static Images extractImages(File sourceFile, File output, java.util.function.BooleanSupplier canceled) throws IOException {
         Images result = new Images();
         try (PDDocument pdf = PdfInput.open(sourceFile);
-             ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(output.toPath()))) {
+             ImageArchive zip = new ImageArchive(output)) {
             if (!pdf.getCurrentAccessPermission().canExtractContent()) throw new IOException("Restricted PDF");
             var seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Object, Boolean>());
             for (var page : pdf.getPages()) {
@@ -113,7 +127,7 @@ final class PdfUtilities {
         return result;
     }
 
-    private static void collectImages(PDResources resources, java.util.Set<Object> seen, ZipOutputStream zip,
+    private static void collectImages(PDResources resources, java.util.Set<Object> seen, ImageArchive archive,
                                      Images result, java.util.function.BooleanSupplier canceled) throws IOException {
         if (resources == null || !seen.add(resources.getCOSObject())) return;
         for (var name : resources.getXObjectNames()) {
@@ -122,7 +136,7 @@ final class PdfUtilities {
             try { object = resources.getXObject(name); }
             catch (IOException | RuntimeException failure) { result.unreadable++; continue; }
             if (object instanceof PDFormXObject form) {
-                collectImages(form.getResources(), seen, zip, result, canceled);
+                collectImages(form.getResources(), seen, archive, result, canceled);
             } else if (object instanceof PDImageXObject image && seen.add(image.getCOSObject())) {
                 if (image.isStencil()) { result.masks++; continue; }
                 if ((long)image.getWidth()*image.getHeight()>DocumentLimits.IMAGE_PIXELS) { result.oversized++; continue; }
@@ -130,6 +144,7 @@ final class PdfUtilities {
                 try { bitmap=image.getImage(); }
                 catch (IOException | RuntimeException failure) { result.unreadable++; continue; }
                 if (bitmap==null) { result.unreadable++; continue; }
+                var zip = archive.open();
                 zip.putNextEntry(new ZipEntry("image-" + (++result.exported) + ".png"));
                 if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, zip))
                     throw new IOException("Could not export embedded image");

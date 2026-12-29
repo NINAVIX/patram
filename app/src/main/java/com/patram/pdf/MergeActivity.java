@@ -886,9 +886,9 @@ public final class MergeActivity extends Activity {
         });
     }
 
-    private void previewWebPage(String url) {
+    private Button previewWebPage(String url) {
         var printManager = getSystemService(android.print.PrintManager.class);
-        if (printManager == null) { showStatusMessage(getString(R.string.ui_android_printing_is_unavailable_on_this_device)); return; }
+        if (printManager == null) { showStatusMessage(getString(R.string.ui_android_printing_is_unavailable_on_this_device)); return null; }
         var dialog = new android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar);
         LinearLayout panel = toolFields();
         panel.setBackgroundColor(PAPER);
@@ -959,6 +959,7 @@ public final class MergeActivity extends Activity {
         dialog.show();
         PatramDialog.fillWindow(dialog);
         web.loadUrl(url);
+        return save;
     }
 
     private void comparePdfs() {
