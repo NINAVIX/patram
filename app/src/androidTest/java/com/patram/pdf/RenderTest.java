@@ -17,6 +17,13 @@ import org.junit.rules.TemporaryFolder;
 import static org.junit.Assert.*;
 
 public class RenderTest {
+    // Encode opaque fixtures directly without PDFBox allocating a full ARGB alpha copy.
+    private static com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
+            opaqueJpeg(PDDocument pdf, Bitmap bitmap) throws Exception {
+        var bytes=new java.io.ByteArrayOutputStream();
+        assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG,99,bytes));
+        return JPEGFactory.createFromStream(pdf,new java.io.ByteArrayInputStream(bytes.toByteArray()));
+    }
     @Test public void previewSessionRendersBackAndForthAfterInvalidRequest() throws Exception {
         File file=tmp.newFile("batch.pdf");
         try(var pdf=new PDDocument()) {
@@ -200,7 +207,7 @@ public class RenderTest {
             PDPage page=new PDPage(new PDRectangle(400,200));
             pdf.addPage(page);
             try(PDPageContentStream stream=new PDPageContentStream(pdf,page)){
-                stream.drawImage(JPEGFactory.createFromImage(pdf,photo,.99f),0,0,400,200);
+                stream.drawImage(opaqueJpeg(pdf,photo),0,0,400,200);
             }
             pdf.save(input);
         } finally { photo.recycle(); }
@@ -285,7 +292,7 @@ public class RenderTest {
                 }
                 scan.setPixels(line,0,line.length,0,y,line.length,1);
             }
-            var layer=JPEGFactory.createFromImage(doc,scan,.99f);
+            var layer=opaqueJpeg(doc,scan);
             for(int i=0;i<2;i++) {
                 var page=new PDPage(new PDRectangle(300,400));
                 doc.addPage(page);

@@ -23,7 +23,13 @@ for kind in form metadata compression; do
     run_tests "$kind-$phase" -e class com.patram.pdf.RestartTest -e phase "$phase" -e kind "$kind"
   done
 done
-run_tests suite -e notClass com.patram.pdf.RestartTest
+# Start WebView and the print spooler without any editor windows from the menu sweep.
+web='com.patram.pdf.MenuTest#offlineWebPageReachesSystemPdfPreview'
+adb shell am force-stop "$pkg"
+run_tests web -e class "$web"
+adb shell am force-stop "$pkg"
+run_tests core -e notClass "com.patram.pdf.RestartTest,$web"
+cat qa-reports/web.txt qa-reports/core.txt > qa-reports/suite.txt
 python3 scripts/check-tool-results.py qa-reports/suite.txt
 for scale in 1.5 2.0; do
   adb shell settings put system font_scale "$scale"
