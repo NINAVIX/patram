@@ -67,11 +67,15 @@ public class MenuTest {
      boolean[] found={false};
      ins.runOnMainSync(()->{
          for(View root:roots()){
-             if(root==act.getWindow().getDecorView() || !root.hasWindowFocus()
+             if(root==act.getWindow().getDecorView() || !root.isAttachedToWindow()
+                     || (!confirm && !root.hasWindowFocus())
                      || visibleText(root,c.getString(title))==null)continue;
              if(!confirm){found[0]=true;return;}
-             var ok=visibleText(root,c.getString(android.R.string.ok));
-             if(ok!=null && ok.isEnabled() && ok.isClickable()){found[0]=ok.performClick();return;}
+             TextView ok=root.findViewById(android.R.id.button1);
+             if(ok!=null && ok.isShown() && ok.isEnabled() && ok.isClickable()
+                     && c.getString(android.R.string.ok).equalsIgnoreCase(ok.getText().toString())){
+                 found[0]=ok.performClick();return;
+             }
          }
      });
      return found[0];
@@ -79,6 +83,7 @@ public class MenuTest {
 
  @Test public void offlineWebPageReachesSystemPdfPreview() throws Exception {
      assertEquals("com.patram.pdf.qa24",c.getPackageName());
+     new WorkspaceStore(c).save(new Workspace(new WorkspaceStore(c).directory));
      var auto=ins.getUiAutomation();
      var act=(MergeActivity)ins.startActivitySync(new Intent(c,MergeActivity.class)
              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
@@ -104,7 +109,8 @@ public class MenuTest {
          QaSupport.await("page setup",()->dialogVisible(act,R.string.web_layout,true));
          QaSupport.await("one rendered web page",()->QaSupport.printPreview(auto.getRootInActiveWindow(),1));
      } catch(AssertionError e) {
-         throw new AssertionError(e.getMessage()+" window="+windowSummary(),e);
+         var active=auto.getRootInActiveWindow();
+         throw new AssertionError(e.getMessage()+" active="+(active==null?"none":active.getPackageName())+" window="+windowSummary(),e);
      } finally {
          var root=auto.getRootInActiveWindow();
          if(root!=null && "com.android.printspooler".equals(String.valueOf(root.getPackageName())))
