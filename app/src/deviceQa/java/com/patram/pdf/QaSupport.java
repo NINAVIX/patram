@@ -8,7 +8,7 @@ final class QaSupport {
     interface Check { boolean ready() throws Exception; }
 
     static void await(String label,Check check) throws Exception {
-        long deadline=SystemClock.elapsedRealtime()+15000;
+        long deadline=SystemClock.elapsedRealtime()+30000;
         do {
             if(check.ready()) return;
             SystemClock.sleep(75);

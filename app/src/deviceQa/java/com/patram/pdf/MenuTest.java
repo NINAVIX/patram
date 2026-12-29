@@ -1,5 +1,8 @@
 package com.patram.pdf;
 import android.app.*;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
 import android.content.*;
 import android.graphics.*;
 import android.view.accessibility.*;
@@ -21,7 +24,10 @@ public class MenuTest {
      if(tool==HomeTool.PRINT) return QaSupport.printPreview(root,2);
      if(!c.getPackageName().equals(pkg))return false;
      if(tool==HomeTool.VIEWER) return QaSupport.has(root,name) && QaSupport.has(root,c.getString(R.string.reader_ui_position));
-     int title=switch(tool) {
+     return QaSupport.has(root,c.getString(titleFor(tool))) && !QaSupport.has(root,"Search PDF tools");
+ }
+ private int titleFor(HomeTool tool) {
+     return switch(tool) {
          case MERGE -> R.string.grid_merge;
          case WATERMARK -> R.string.mark_type;
          case BOOKMARKS -> R.string.book_title;
@@ -31,18 +37,44 @@ public class MenuTest {
          case BATCH -> R.string.batch_menu;
          default -> tool.titleRes;
      };
-     return QaSupport.has(root,c.getString(title)) && !QaSupport.has(root,"Search PDF tools");
  }
- private void clickAppButton(int id) throws Exception {
-     String text=c.getString(id);
-     QaSupport.await(text,()->{
-         var root=ins.getUiAutomation().getRootInActiveWindow();
-         if(root==null || !c.getPackageName().equals(String.valueOf(root.getPackageName()))) return false;
-         for(var node:root.findAccessibilityNodeInfosByText(text))
-             if(text.equalsIgnoreCase(String.valueOf(node.getText())) && node.isEnabled() && node.isClickable())
-                 return node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-         return false;
+
+ // Before API 29 there is no public WindowInspector. Inspect only this QA process.
+ @SuppressWarnings("unchecked")
+ private List<View> roots() {
+     if(android.os.Build.VERSION.SDK_INT>=29)
+         return android.view.inspector.WindowInspector.getGlobalWindowViews();
+     try {
+         var cls=Class.forName("android.view.WindowManagerGlobal");
+         var instance=cls.getMethod("getInstance").invoke(null);
+         var views=cls.getDeclaredField("mViews");
+         views.setAccessible(true);
+         return new ArrayList<>((List<View>)views.get(instance));
+     } catch(ReflectiveOperationException e) { throw new AssertionError(e); }
+ }
+
+ private TextView visibleText(View v,String text){
+     if(!v.isShown())return null;
+     if(v instanceof TextView label && text.equalsIgnoreCase(label.getText().toString()))return label;
+     if(v instanceof ViewGroup group)for(int i=0;i<group.getChildCount();i++){
+         var found=visibleText(group.getChildAt(i),text);
+         if(found!=null)return found;
+     }
+     return null;
+ }
+
+ private boolean dialogVisible(Activity act,int title,boolean confirm){
+     boolean[] found={false};
+     ins.runOnMainSync(()->{
+         for(View root:roots()){
+             if(root==act.getWindow().getDecorView() || !root.hasWindowFocus()
+                     || visibleText(root,c.getString(title))==null)continue;
+             if(!confirm){found[0]=true;return;}
+             var ok=visibleText(root,c.getString(android.R.string.ok));
+             if(ok!=null && ok.isEnabled() && ok.isClickable()){found[0]=ok.performClick();return;}
+         }
      });
+     return found[0];
  }
 
  @Test public void offlineWebPageReachesSystemPdfPreview() throws Exception {
@@ -69,9 +101,10 @@ public class MenuTest {
              });
              return clicked[0];
          });
-         QaSupport.await("page setup",()->QaSupport.has(auto.getRootInActiveWindow(),c.getString(R.string.web_layout)));
-         clickAppButton(android.R.string.ok);
+         QaSupport.await("page setup",()->dialogVisible(act,R.string.web_layout,true));
          QaSupport.await("one rendered web page",()->QaSupport.printPreview(auto.getRootInActiveWindow(),1));
+     } catch(AssertionError e) {
+         throw new AssertionError(e.getMessage()+" window="+windowSummary(),e);
      } finally {
          var root=auto.getRootInActiveWindow();
          if(root!=null && "com.android.printspooler".equals(String.valueOf(root.getPackageName())))
@@ -81,6 +114,22 @@ public class MenuTest {
      }
  }
 
+ private String windowSummary(){
+     StringBuilder out=new StringBuilder();
+     ins.runOnMainSync(()->{
+         for(View root:roots()) {
+             out.append(root.hasWindowFocus()?" focused ":" background ");
+             describe(root,out);
+         }
+     });
+     return out.toString();
+ }
+ private void describe(View view,StringBuilder out){
+     if(!view.isShown() || out.length()>650)return;
+     if(view instanceof TextView text)out.append(text.getText()).append('|');
+     if(view instanceof ViewGroup group)
+         for(int i=0;i<group.getChildCount();i++)describe(group.getChildAt(i),out);
+ }
  @SuppressWarnings("unchecked")
  @Test public void launchAll() throws Exception{
  assertEquals("com.patram.pdf.qa24",c.getPackageName());
@@ -113,12 +162,15 @@ public class MenuTest {
  }catch(Exception ex){throw new RuntimeException(ex);}});
  try {
      QaSupport.await(tool.name(),()->{
+         switch(tool){
+             case VIEWER, REPAIR, UNLOCK, IMAGES, PRINT -> {}
+             default -> { if(dialogVisible(act,titleFor(tool),false))return true; }
+         }
          var root=auto.getRootInActiveWindow();
-         if(root!=null) root.refresh();
          return matches(tool,root,f.getName());
      });
      android.util.Log.i("PatramMenuQA",tool.name()+" verified");
- } catch(AssertionError e) { failures.add(tool.name()); }
+ } catch(AssertionError e) { failures.add(tool.name()+windowSummary()); }
  finally {
      var window=auto.getRootInActiveWindow();
      if(matches(tool,window,f.getName()) &&
