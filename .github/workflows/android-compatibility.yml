@@ -44,7 +44,13 @@ jobs:
           target=google_apis
           if [[ "$API" == 28 ]]; then target=default; fi
           image="system-images;android-$API;$target;x86"
-          sdkmanager --sdk_root="$ANDROID_HOME" "emulator" "$image"
+          if [[ "$image" == "system-images;android-28;default;x86" ]]; then
+            sdkmanager --sdk_root="$ANDROID_HOME" "emulator"
+            # Accept the SDK prompt only for this Android 9 system image.
+            sdkmanager --sdk_root="$ANDROID_HOME" "$image" <<<y
+          else
+            sdkmanager --sdk_root="$ANDROID_HOME" "emulator" "$image"
+          fi
           avdmanager create avd --force -n patram -k "$image" --device pixel <<<no
           test -s "$ANDROID_AVD_HOME/patram.ini"
           # The generic x86 profile defaults to a 16 MiB Java heap on API 29.
