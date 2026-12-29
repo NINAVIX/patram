@@ -14,11 +14,16 @@ Keep provider access and document processing outside view callbacks where possib
 | ActivityWorker | Finish queued writes before cleanup. Only interrupt read-only work. |
 | Diagnostics | Keep the last task and error category in memory without exception messages or file details. |
 | Workspace | Encode and validate checkpoint metadata and private file references. |
+| DraftController | Track the active dialog and its autosave timer. Keep a pending draft until the editor attaches and keep an export snapshot until the result is queued. |
+| FormController | Load PDF fields, collect changes and exclude password fields from recovery. |
+| ExportController | Run export jobs and remove partial outputs or incomplete sharing copies. |
+| ExportPanel | Present the queue, save picker, retry, discard, open and share actions. |
 | WorkspaceStore | Load and save editor preferences, including filename changes. PrivateStorage reads the same snapshot before cleanup. |
 | ExportQueue | Keep the ordered list of unsaved items and the selected save target on the main thread. |
 | DocumentAccess | Adapt Android document providers, the system save picker, and open/share intents. |
 | ExportFile | Prepare filenames and MIME types, stream output and verify the saved bytes. |
-| PdfPreview | Render a bounded bitmap for editor previews. The caller owns the returned bitmap. |
+| PdfPreview | Render a bounded bitmap for editor previews. The caller owns the returned bitmap. Batch previews keep one worker-owned Session with a cached page count until dismissal or activity teardown. |
+| SignatureLibrary | Store opt-in signatures as UUID-named PNGs in the app's private no-backup directory. The first list or save migrates old preferences after verifying file contents. SignaturePanel prepares images on the serial worker and keeps draft snapshots independent of library deletion. |
 | PdfPrintAdapter | Send the requested pages to Android printing using the supplied executor. |
 | ReaderActivity and ReaderSession | Manage the continuous reader and its separate resume checkpoint. |
 
@@ -35,6 +40,8 @@ Run the local unit suite with the Gradle task :app:testDebugUnitTest. Android pi
 
 ## Editor boundaries and compatibility
 
-MergeActivity coordinates the editor lifecycle. ImportController inspects staged files, ExportController owns pending output creation and failure cleanup, and BatchController coordinates pinned inputs and page previews. SignaturePanel owns the drawing UI. EditTool separates typed operations from legacy saved names. DocumentLimits holds shared size budgets. TemporaryFiles validates generated names against the cleanup rules.
+MergeActivity coordinates the editor lifecycle. ImportController inspects staged files and BatchController coordinates pinned inputs and page previews. SignaturePanel owns the drawing UI. DocumentLimits holds shared size budgets. TemporaryFiles validates generated names against the cleanup rules.
+
+HomeTool supplies the shared tool identifiers, titles and selection requirements. DraftKind distinguishes individual editor stages such as drawing and placing a signature. The editor_workspace_v1 preference file stays in place. Each new draft stores draftVersion 2 and a stable enum identifier. Unversioned and version 1 drafts use the legacy label mapping. Workspace.recoverDraft upgrades supported drafts in memory and the next checkpoint saves the new format. Unknown versions are excluded from automatic recovery. Keep persisted identifiers stable when changing display labels.
 
 The Java deprecation audit identified legacy window insets, system bar flags and colours, soft input resizing, bitmap region decoding and picker result callbacks. ReaderActivity now uses Activity Result launchers for opening and saving. Keep the API 26 fallback paths covered by the compatibility matrix. Changes to the remaining editor picker callbacks require testing cancellation, process death and pending export recovery. Test edge-to-edge dialogs and keyboard visibility before replacing older window flags.

@@ -6,6 +6,21 @@ import java.util.function.IntToDoubleFunction;
 final class ReaderLayout {
     private ReaderLayout() {}
 
+    static int adjacent(int page,int columns,int direction,int count) {
+        int step=columns==2 ? 2 : 1;
+        int target=page-page%step+direction*step;
+        return target>=0 && target<count ? target : -1;
+    }
+
+    // A page is complete only when both its right and bottom edges have been reached.
+    static double pageProgress(int index,float across,float down,float width,float height) {
+        return Math.min(readThrough(index,across,width),readThrough(index,down,height));
+    }
+
+    static float restorePan(float fraction,float extent) {
+        return Float.isFinite(fraction) ? Math.max(-.5f,Math.min(.5f,fraction))*extent : 0;
+    }
+
     static float fitWidth(float width,float height,double left,double right,boolean pair) {
         return (float)Math.max(1,Math.min(width/(pair?2:1),height/Math.max(left,right)));
     }

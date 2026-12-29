@@ -72,7 +72,7 @@ public class GrayscaleTest { @org.junit.BeforeClass public static void initPhone
                 assertEquals(90*i,page.getRotation());
                 assertEquals(360,page.getMediaBox().getWidth(),0);
                 try(var in=page.getContents()){
-                    String s=new String(in.readAllBytes(),US_ASCII);
+                    String s=new String(QaSupport.bytes(in),US_ASCII);
                     assertTrue(s.contains("(Selectable) Tj"));
                     assertTrue(s.contains("0.2126 g"));
                     assertTrue(s.contains("0.7152 G"));
@@ -83,13 +83,13 @@ public class GrayscaleTest { @org.junit.BeforeClass public static void initPhone
                 assertEquals("https://example.org",((PDActionURI)link.getAction()).getURI());
                 var resources=page.getResources();
                 try(var in=((PDFormXObject)resources.getXObject(formName)).getContents()){
-                    assertTrue(new String(in.readAllBytes(),US_ASCII).contains("0.7152 g"));
+                    assertTrue(new String(QaSupport.bytes(in),US_ASCII).contains("0.7152 g"));
                 }
                 var image=(PDImageXObject)resources.getXObject(photo);
                 assertEquals(3,image.getWidth());
                 assertEquals(1,image.getHeight());
                 try(var in=image.createInputStream()){
-                    assertArrayEquals(new byte[]{54,(byte)182,18},in.readAllBytes());
+                    assertArrayEquals(new byte[]{54,(byte)182,18},QaSupport.bytes(in));
                 }
             }
         }

@@ -1,6 +1,10 @@
 name: Linux release verification
 
 on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['app/**', 'gradle/**', '*.gradle', 'gradle.properties', 'scripts/**', '.github/workflows/reproducible.yml']
   release:
     types: [published]
   workflow_dispatch:
@@ -16,46 +20,63 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
     steps:
       - name: Validate release tag
+        if: github.event_name != 'push'
         shell: bash
         run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
       - uses: actions/checkout@v7
+        if: github.event_name != 'push'
         with:
           ref: main
           path: checks
           persist-credentials: false
       - name: Keep verifier outside the build checkout
+        if: github.event_name != 'push'
         run: cp checks/scripts/check-release.py "$RUNNER_TEMP/check-release.py"
       - uses: actions/checkout@v7
         with:
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ github.event_name == 'push' && github.sha || format('refs/tags/{0}', env.TAG) }}
           persist-credentials: false
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '21.0.10+7'
           cache: gradle
       - name: Rebuild exact release source
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$(git rev-parse refs/tags/$TAG^{commit})"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          else
+            test "$(git rev-parse HEAD)" = "$(git rev-parse refs/tags/$TAG^{commit})"
+          fi
           test -z "$(git status --porcelain)"
           # The published APK is built from an exported source directory. Keep
           # checkout metadata out of AGP's version-control-info.textproto.
-          src=$(mktemp -d "$RUNNER_TEMP/patram-source.XXXXXXXX")
-          git archive --format=tar HEAD | tar -xf - -C "$src"
-          (
-            cd "$src"
-            bash ./gradlew --no-daemon --console=plain --max-workers=2 :app:verifyReleaseDependencyPolicy :app:assembleRelease
-          )
           apk=app/build/outputs/apk/release/app-release-unsigned.apk
-          install -D -m 0644 "$src/$apk" "$apk"
+          mkdir -p verification
+          export TZ=UTC LC_ALL=C.UTF-8
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          java -version 2> verification/jdk.txt
+          for attempt in 1 2; do
+            src=$(mktemp -d "$RUNNER_TEMP/patram-source.XXXXXXXX")
+            git archive --format=tar HEAD | tar -xf - -C "$src"
+            (
+              cd "$src"
+              bash ./gradlew --no-daemon --no-build-cache --console=plain --max-workers=2 :app:verifyReleaseDependencyPolicy :app:assembleRelease
+            )
+            install -m 0644 "$src/$apk" "verification/build-$attempt.apk"
+          done
+          install -D -m 0644 verification/build-1.apk "$apk"
+          sha256sum verification/build-*.apk | tee verification/clean-builds.txt
+          cmp verification/build-1.apk verification/build-2.apk
       - name: Install signature verification tools
+        if: github.event_name != 'push'
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y apksigner apksigcopier python3-venv
@@ -65,6 +86,7 @@ jobs:
           "$RUNNER_TEMP/fdroid-tools/bin/fdroid" --version
           apksigner version
       - name: Verify upstream APK and compare signatures
+        if: github.event_name != 'push'
         shell: bash
         run: |
           set -euo pipefail
@@ -85,6 +107,8 @@ jobs:
           python3 - <<'PY'
           import hashlib, json, pathlib, zipfile
           upstream = pathlib.Path('verification/upstream.apk')
+          if not upstream.exists():
+              upstream = pathlib.Path('verification/build-2.apk')
           rebuilt = pathlib.Path('app/build/outputs/apk/release/app-release-unsigned.apk')
           if upstream.exists() and rebuilt.exists():
               with zipfile.ZipFile(upstream) as a, zipfile.ZipFile(rebuilt) as b:
@@ -99,7 +123,7 @@ jobs:
                   pathlib.Path('verification/entry-differences.json').write_text(report + '\n')
           PY
       - name: Scan release APK
-        if: always()
+        if: always() && github.event_name != 'push'
         shell: bash
         run: |
           if test -f verification/upstream.apk && command -v fdroid >/dev/null; then

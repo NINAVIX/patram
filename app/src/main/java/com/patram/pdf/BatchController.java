@@ -32,7 +32,16 @@ final class BatchController {
         class Pager {
             int page,count;
             volatile int generation;
+            PdfPreview.Session session;
+            void close() {
+                if(session!=null) {
+                    host.batchPreviews.remove(session);
+                    session.close();
+                    session=null;
+                }
+            }
             void show(int target) {
+                if(target<0 || (count>0 && target>=count)) return;
                 int ticket=++generation;
                 page=target;
                 image.setImageDrawable(null);
@@ -41,11 +50,16 @@ final class BatchController {
                 row.getChildAt(1).setEnabled(target+1<count);
                 ui.worker.execute(()->{
                     if(ticket!=generation)return;
-                    int pages;
-                    try { pages=PdfInput.pageCount(entry.output()); }
-                    catch(IOException|RuntimeException e){pages=0;}
-                    int total=pages;
-                    var bitmap=total>target?PdfPreview.render(entry.output(),target,1200,1600):null;
+                    if(session==null) {
+                        try {
+                            session=new PdfPreview.Session(entry.output());
+                            host.batchPreviews.add(session);
+                        } catch(IOException|RuntimeException|OutOfMemoryError failure) {
+                            close();
+                        }
+                    }
+                    int total=session==null?0:session.count;
+                    var bitmap=total>target?session.render(target,1200,1600,null):null;
                     host.runOnUiThread(()->{
                         if(ticket!=generation || !dialog.isShowing() || host.isDestroyed()){
                             if(bitmap!=null)bitmap.recycle();
@@ -62,7 +76,11 @@ final class BatchController {
         var pager=new Pager();
         row.addView(ui.button(host.getString(R.string.compare_prev),false,()->pager.show(pager.page-1)),new LinearLayout.LayoutParams(0,-2,1));
         row.addView(ui.button(host.getString(R.string.compare_next),false,()->pager.show(pager.page+1)),new LinearLayout.LayoutParams(0,-2,1));
-        dialog.setOnDismissListener(d->{pager.generation++;image.setImageDrawable(null);});
+        dialog.setOnDismissListener(d->{
+            pager.generation++;
+            image.setImageDrawable(null);
+            ui.worker.execute(pager::close);
+        });
         dialog.show();
         pager.show(0);
     }

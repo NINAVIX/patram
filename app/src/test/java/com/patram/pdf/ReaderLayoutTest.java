@@ -6,6 +6,31 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ReaderLayoutTest {
+    @Test public void turnsRespectBothSidesOfEverySpread() {
+        for(int count=1;count<=19;count++) for(int page=0;page<count;page++) {
+            int first=page/2*2;
+            assertEquals(first==0?-1:first-2,ReaderLayout.adjacent(page,2,-1,count));
+            assertEquals(first+2>=count?-1:first+2,ReaderLayout.adjacent(page,2,1,count));
+            for(int mode : new int[]{0,1}) {
+                assertEquals(page-1,ReaderLayout.adjacent(page,mode,-1,count));
+                assertEquals(page+1==count?-1:page+1,ReaderLayout.adjacent(page,mode,1,count));
+            }
+        }
+    }
+
+    @Test public void progressRequiresReachingBottomAndRightOfFinalPage() {
+        assertEquals(7.5,ReaderLayout.pageProgress(7,100,100,100,200),0);
+        assertEquals(7.25,ReaderLayout.pageProgress(7,25,220,100,200),0);
+        assertEquals(8,ReaderLayout.pageProgress(7,130,220,100,200),0);
+        assertEquals(6,ReaderLayout.pageProgress(6,-1,150,100,200),0);
+    }
+
+    @Test public void panScalesWithSpreadAndRejectsBadCoordinates() {
+        assertEquals(-120,ReaderLayout.restorePan(-.2f,600),.001);
+        assertEquals(240,ReaderLayout.restorePan(.2f,1200),.001);
+        assertEquals(0,ReaderLayout.restorePan(Float.NaN,800),0);
+        assertEquals(400,ReaderLayout.restorePan(5,800),0);
+    }
     @Test public void oneMeasurementEvenForTenThousandPages() {
         for (int start : List.of(0, 8732, 9999)) {
             List<Integer> opened = new ArrayList<>();

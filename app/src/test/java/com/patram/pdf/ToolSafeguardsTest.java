@@ -35,7 +35,7 @@ public class ToolSafeguardsTest {
         var old = PdfUtilities.metadata(source);
         assertEquals("Original title",old.title());
         assertEquals("Original author",old.author());
-        PdfUtilities.write(source,"Edit metadata","Updated",old.author(),output);
+        PdfUtilities.write(source,HomeTool.METADATA,"Updated",old.author(),output);
         assertEquals(new PdfUtilities.Metadata("Updated","Original author"),PdfUtilities.metadata(output));
         try (var pdf = PdfInput.open(output)) {
             assertEquals("Keep this",pdf.getDocumentInformation().getSubject());
@@ -44,7 +44,7 @@ public class ToolSafeguardsTest {
 
     @Test public void distinguishPlainWrongAndReaderPasswords() throws Exception {
         assertThrows(PdfUtilities.NotEncrypted.class,
-                () -> PdfUtilities.write(source,"Remove password","any","",output));
+                () -> PdfUtilities.write(source,HomeTool.UNLOCK,"any","",output));
         File protectedFile = folder.newFile("protected.pdf");
         try (var doc = PdfInput.open(source)) {
             var access = new AccessPermission();
@@ -55,11 +55,11 @@ public class ToolSafeguardsTest {
             doc.save(protectedFile);
         }
         assertThrows(InvalidPasswordException.class,
-                () -> PdfUtilities.write(protectedFile,"Remove password","wrong","",output));
+                () -> PdfUtilities.write(protectedFile,HomeTool.UNLOCK,"wrong","",output));
         assertThrows(PdfUtilities.OwnerRequired.class,
-                () -> PdfUtilities.write(protectedFile,"Remove password","reader-key","",output));
+                () -> PdfUtilities.write(protectedFile,HomeTool.UNLOCK,"reader-key","",output));
         assertEquals(0, output.length());
-        PdfUtilities.write(protectedFile,"Remove password","owner-key","",output);
+        PdfUtilities.write(protectedFile,HomeTool.UNLOCK,"owner-key","",output);
         assertEquals(2,PdfInput.pageCount(output));
     }
 

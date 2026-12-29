@@ -133,6 +133,9 @@ public final class AboutActivity extends Activity {
             var copy=new MaterialButton(this);
             copy.setAllCaps(false);
             copy.setIconResource(R.drawable.donate_heart);
+            copy.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFD90936));
+            copy.setTextColor(0xFFFFFFFF);
+            copy.setIconTint(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
             copy.setText(getString(R.string.donate_upi,getString(R.string.support_upi_id)));
             copy.setMinHeight(dp(56));
             copy.setCornerRadius(dp(22));

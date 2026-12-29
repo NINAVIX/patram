@@ -69,7 +69,7 @@ public class ToolsSixToTenTest { @org.junit.BeforeClass public static void initP
         assertFalse(PdfUtilities.hasVisibleText(" \n\u00a0\u200b\ufeff"));
         assertTrue(PdfUtilities.hasVisibleText("प"));
         assertThrows(OfficeExports.NoSelectableText.class,
-                ()->PdfUtilities.write(source,"Export text","","",output));
+                ()->PdfUtilities.write(source,HomeTool.EXPORTTEXT,"","",output));
         assertEquals(0,output.length());
     }
 

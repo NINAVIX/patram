@@ -1,5 +1,14 @@
 name: Android compatibility
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['app/**', 'gradle/**', '*.gradle', 'gradle.properties', 'scripts/**', '.github/workflows/android-compatibility.yml']
+  push:
+    branches: [main]
+    paths: ['app/**', 'gradle/**', '*.gradle', 'gradle.properties', 'scripts/**', '.github/workflows/android-compatibility.yml']
+concurrency:
+  group: compatibility-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -12,10 +21,12 @@ jobs:
         api: [26, 27, 28, 29]
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '21.0.10+7'
           cache: gradle
       - name: Build isolated QA APKs
         run: bash gradlew -I scripts/qa.gradle :app:assembleDebug :app:assembleDebugAndroidTest
@@ -33,5 +44,11 @@ jobs:
           timeout 360 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
           adb shell input keyevent 82
           adb install app/build/qa24/outputs/apk/debug/app-debug.apk
-          adb install app/build/qa24/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb install -t app/build/qa24/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           bash scripts/device-qa.sh
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: android-qa-api-${{ matrix.api }}
+          path: qa-reports/
+          if-no-files-found: warn

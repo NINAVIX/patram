@@ -99,23 +99,34 @@ public class ToolInteractionTest {
                 image.setImageBitmap(Bitmap.createBitmap(300,400,Bitmap.Config.ARGB_8888));
                 image.layout(0,0,300,400);
             }
+            var parent=new FrameLayout(host);
+            parent.addView(left);parent.addView(right);
             var zoom=new ComparisonZoom(left,right);
-            try{
-                var apply=ComparisonZoom.class.getDeclaredMethod("apply",ImageView.class,float.class,float.class,float.class,float.class,float.class);
-                apply.setAccessible(true);
-                apply.invoke(zoom,right,3f,150f,200f,0f,0f);
-                apply.invoke(zoom,left,1f,0f,0f,50f,40f);
-                assertEquals(left.getImageMatrix(),right.getImageMatrix());
-                assertFalse(left.getImageMatrix().isIdentity());
-                zoom.reset();
-                assertEquals(ImageView.ScaleType.FIT_CENTER,right.getScaleType());
-            }catch(Exception e){throw new AssertionError(e);}
+            long t=android.os.SystemClock.uptimeMillis();
+            for(int i=0;i<2;i++){
+                touch(right,t+i*100,0,MotionEvent.ACTION_DOWN,150,200);
+                touch(right,t+i*100,30,MotionEvent.ACTION_UP,150,200);
+            }
+            assertFalse(left.getImageMatrix().isIdentity());
+            Matrix before=new Matrix(left.getImageMatrix());
+            touch(left,t+500,0,MotionEvent.ACTION_DOWN,150,200);
+            touch(left,t+500,60,MotionEvent.ACTION_MOVE,55,100);
+            touch(left,t+500,100,MotionEvent.ACTION_UP,55,100);
+            assertNotEquals(before,left.getImageMatrix());
+            assertEquals(left.getImageMatrix(),right.getImageMatrix());
+            zoom.reset();
+            assertEquals(ImageView.ScaleType.FIT_CENTER,right.getScaleType());
         });
     }
 
+    private static void touch(View view,long start,long delay,int action,float x,float y) {
+        MotionEvent event=MotionEvent.obtain(start,start+delay,action,x,y,0);
+        try { assertTrue(view.dispatchTouchEvent(event)); } finally { event.recycle(); }
+    }
+
     @Test public void optInSignature() throws Exception {
-        var prefs=host.getSharedPreferences("private_signatures",0);
-        var before=prefs.getAll().keySet();
+        var library=new SignatureLibrary(host);
+        var before=library.keys();
         Assume.assumeTrue(before.size()<10);
         try {
             ins.runOnMainSync(()->new SignaturePanel(ui,source,List.of(),null));
@@ -133,9 +144,17 @@ public class ToolInteractionTest {
                 remember.performClick();
                 place.performClick();
             });
-            assertEquals(before.size()+1,prefs.getAll().size());
+            QaSupport.await("saved signature",()->library.keys().size()==before.size()+1);
+            var added=library.keys();
+            added.removeAll(before);
+            assertEquals(1,added.size());
+            byte[] png=library.read(added.get(0));
+            Bitmap signature=BitmapFactory.decodeByteArray(png,0,png.length);
+            assertNotNull(signature);
+            assertTrue(signature.getWidth()>100);
+            signature.recycle();
         } finally {
-            for(String key:prefs.getAll().keySet())if(!before.contains(key))prefs.edit().remove(key).apply();
+            for(String key:library.keys())if(!before.contains(key))library.delete(key);
         }
     }
 }

@@ -326,6 +326,6 @@ final class CompressionPanel extends ToolViews {
         prepared = null;
         host.keepOutput(file, source.name().replaceFirst("(?i)\\.pdf$", "") + "-compressed.pdf");
         dialog.dismiss();
-        host.openSavePicker();
+        host.savePendingExport();
     }
 }

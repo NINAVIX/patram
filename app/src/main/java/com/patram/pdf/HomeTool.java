@@ -71,15 +71,6 @@ enum HomeTool {
         };
     }
 
-    String requirement() {
-        return switch (this) {
-            case ZIP -> "Select one or more PDFs";
-            case COMPARE -> "Select exactly two PDFs";
-            case MERGE, BATCH -> "Select at least two PDFs";
-            default -> "Select one PDF";
-        };
-    }
-
     static List<HomeTool> favorites(String saved) {
         if (saved == null) return new ArrayList<>(DEFAULTS);
         List<HomeTool> result = new ArrayList<>();

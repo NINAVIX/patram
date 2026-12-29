@@ -110,6 +110,8 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
             pendingViewport = new Bundle(state);
         }
         columns = getPreferences(MODE_PRIVATE).getInt("reading_columns",0);
+        int savedMode=state==null ? -1 : state.getInt("viewport_columns",-1);
+        if (savedMode>=0 && savedMode<=2) columns=savedMode;
         comfort = getPreferences(MODE_PRIVATE).getBoolean("comfort",false);
         if (comfort) inverted = false;
         buildScreen();
@@ -158,8 +160,8 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         root.addView(toolbar);
         image = new PageView();
         image.setFocusable(true);
-        androidx.core.view.ViewCompat.addAccessibilityAction(image,getString(R.string.strip_previous),(v,args)->moveAccessible(-1));
-        androidx.core.view.ViewCompat.addAccessibilityAction(image,getString(R.string.strip_next),(v,args)->moveAccessible(1));
+        androidx.core.view.ViewCompat.addAccessibilityAction(image,getString(R.string.strip_previous),(v,args)->movePage(-1));
+        androidx.core.view.ViewCompat.addAccessibilityAction(image,getString(R.string.strip_next),(v,args)->movePage(1));
         image.setClickable(true);
         image.setOnLongClickListener(v -> {
             if (!ready) return false;
@@ -178,8 +180,8 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         readingArea.addView(status, new android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         navigation = new LinearLayout(this);
         compactDock=getResources().getConfiguration().screenHeightDp<500;
-        previousPage=shortcut(R.drawable.nav_previous,R.string.strip_previous,()->go(page-1),true);
-        nextPage=shortcut(R.drawable.nav_next,R.string.strip_next,()->go(page+1),true);
+        previousPage=shortcut(R.drawable.nav_previous,R.string.strip_previous,()->movePage(-1),true);
+        nextPage=shortcut(R.drawable.nav_next,R.string.strip_next,()->movePage(1),true);
         navigation.addView(previousPage,new LinearLayout.LayoutParams(dp(48),-2));
         navigation.setGravity(Gravity.CENTER_VERTICAL);
         indicator = new TextView(this);
@@ -187,9 +189,12 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         indicator.setFontFeatureSettings("tnum");
         indicator.setPadding(dp(4), 0, dp(4), 0);
         indicator.setGravity(Gravity.CENTER);
-        indicator.setMinHeight(dp(PatramStyle.TOUCH));
+        // TextView.setLines replaces its own minimum. Keep the View touch target independent.
+        indicator.setMinimumHeight(dp(PatramStyle.TOUCH));
         indicator.setMinWidth(dp(PatramStyle.TOUCH));
-        indicator.setMaxWidth(getResources().getDisplayMetrics().widthPixels / 3);
+        navigation.addOnLayoutChangeListener((view,l,t,r,b,ol,ot,or,ob)->{
+            if(r-l!=or-ol) sizeProgressLabel(r-l);
+        });
         indicator.setOnClickListener(view -> jump());
 
         seek = new PageSlider();
@@ -464,15 +469,19 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
             if (count == 0 || closed) throw new IOException();
             String key=PdfBookmarks.key(document);
             String stored=getPreferences(MODE_PRIVATE).getString(key,null);
-            int start = pendingViewport == null ? page : pendingViewport.getInt("anchor_page",page);
-            double[] ratios = ReaderLayout.initial(count, start, index -> {
+            int start = pendingViewport == null || columns!=0 ? page : pendingViewport.getInt("anchor_page",page);
+            java.util.function.IntToDoubleFunction measure=index -> {
                 try (PdfRenderer.Page source = renderer.openPage(index)) {
                     return (double) source.getHeight() / source.getWidth();
                 }
-            });
+            };
+            double[] ratios = ReaderLayout.initial(count, start, measure);
+            if(columns==2 && start>=0 && start<count && (start^1)<count)
+                ratios[start^1]=measure.applyAsDouble(start^1);
             runOnUiThread(() -> {
                 if (closed) return;
                 pageCount = count;
+                sizeProgressLabel(navigation.getWidth());
                 ready = true;
                 page = Math.max(0, Math.min(page, count - 1));
                 image.setPages(ratios);
@@ -503,9 +512,9 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         }
     }
 
-    private boolean moveAccessible(int direction) {
+    private boolean movePage(int direction) {
         if(!ready)return false;
-        int target=columns==2?image.firstPage()+direction*2:page+direction;
+        int target=ReaderLayout.adjacent(page,columns,direction,pageCount);
         if(target<0 || target>=pageCount)return false;
         go(target);
         return true;
@@ -724,10 +733,34 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
     }
 
     private final java.text.DecimalFormat progressFormat = new java.text.DecimalFormat("0.##");
+    private boolean stackedProgress;
+
+    // A changing label must never resize the slider or change the viewport used to compute progress.
+    private void sizeProgressLabel(int rowWidth) {
+        if(rowWidth<=0 || pageCount<=0) return;
+        int padding=indicator.getPaddingLeft()+indicator.getPaddingRight()+dp(4);
+        int available=Math.max(dp(48),rowWidth-dp(96)-dp(88));
+        int budget=Math.min(available,Math.max(dp(104),rowWidth/2));
+        String sample=progressFormat.format(99.99);
+        var paint=new Paint(indicator.getPaint());
+        paint.setTextScaleX(1f);
+        int single=padding+(int)Math.ceil(paint.measureText(getString(R.string.reader_progress,pageCount,pageCount,sample)));
+        stackedProgress=single>budget;
+        int width=single;
+        if(stackedProgress) {
+            String[] lines=getString(R.string.reader_progress_stacked,pageCount,pageCount,sample).split("\n");
+            width=padding;
+            for(String line:lines) width=Math.max(width,padding+(int)Math.ceil(paint.measureText(line)));
+        }
+        indicator.setWidth(Math.min(available,Math.max(dp(48),width)));
+        indicator.setTextScaleX(width>available ? (float)(available-padding)/(width-padding) : 1f);
+        indicator.setLines(stackedProgress?2:1);
+        if(ready) indicator.setText(progressLabel(scrubbing?seek.getProgress():page));
+    }
     private String percent(int index) {
         double read=index+1;
         if (!scrubbing && image.tops.length==pageCount && pageCount>0) {
-            if (columns!=0) read=image.lastPage()+1;
+            if (columns!=0) read=image.spreadProgress();
             else {
                 double edge=image.position+image.getHeight()/image.zoom;
                 int i=image.pageAt(edge);
@@ -738,7 +771,8 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
     }
 
     private String progressLabel(int index) {
-        return getString(R.string.reader_progress,index+1,pageCount,percent(index));
+        return getString(stackedProgress?R.string.reader_progress_stacked:R.string.reader_progress,
+                index+1,pageCount,percent(index));
     }
 
     private android.app.Dialog pageBrowser;
@@ -911,8 +945,8 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
 
     private void updateDock() {
         boolean saved=bookmarks.contains(page);
-        previousPage.setEnabled(ready && page>0);
-        nextPage.setEnabled(ready && page+1<pageCount);
+        previousPage.setEnabled(ready && ReaderLayout.adjacent(page,columns,-1,pageCount)>=0);
+        nextPage.setEnabled(ready && ReaderLayout.adjacent(page,columns,1,pageCount)>=0);
         previousPage.setAlpha(previousPage.isEnabled()?1f:.3f);
         nextPage.setAlpha(nextPage.isEnabled()?1f:.3f);
         markAction.setEnabled(ready);
@@ -1332,6 +1366,18 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
         private float topEdge(int i) { return columns==0 ? (float)((tops[i]-position)*zoom) : (getHeight()-pageHeight(i))/2 + panY; }
         private float pageHeight(int i) { return (float)(ratios[i]*sheetWidth()*zoom); }
 
+        private float spreadHeight() { return Math.max(pageHeight(firstPage()),pageHeight(lastPage())); }
+
+        private double spreadProgress() {
+            float width=sheetWidth()*zoom;
+            for(int i=lastPage();i>=firstPage();i--) {
+                float x=leftEdge(i), y=topEdge(i), height=pageHeight(i);
+                if(x<getWidth() && x+width>0 && y<getHeight() && y+height>0)
+                    return ReaderLayout.pageProgress(i,getWidth()-x,getHeight()-y,width,height);
+            }
+            return firstPage();
+        }
+
         private boolean dismissSelection() {
             boolean active = selected != null || holding;
             selectionId++;
@@ -1530,6 +1576,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
                         panX -= dx;
                         panY -= dy;
                         clamp();
+                        updateProgress();
                         invalidate();
                         return true;
                     }
@@ -1564,6 +1611,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
             alignJump = false;
             zoom = 1;
             panX = 0;
+            panY = 0;
             position = 0;
             ratios = values;
             calculatePages();
@@ -1583,17 +1631,23 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
 
         void capture(Bundle state) {
             if (tops.length == 0) return;
-            if (columns!=0) return;
+            state.putInt("viewport_columns",columns);
+            state.putFloat("zoom",zoom);
+            if (columns!=0) {
+                state.putFloat("pan_fraction",panX/(groupWidth()*zoom));
+                state.putFloat("pan_y_fraction",panY/Math.max(1,spreadHeight()));
+                return;
+            }
             int anchor = pageAt(position);
             state.putInt("anchor_page", anchor);
             state.putFloat("anchor_offset", (float) ((position - tops[anchor])
                     / (paperWidth() * ratios[anchor] + dp(12))));
-            state.putFloat("zoom", zoom);
             state.putFloat("pan_fraction", panX / paperWidth());
         }
 
         void restore(Bundle state) {
-            if (columns!=0 || !state.containsKey("anchor_page") || tops.length == 0) { jump(page); return; }
+            if (tops.length==0 || (columns==0 && !state.containsKey("anchor_page"))
+                    || (columns!=0 && state.getInt("viewport_columns",-1)!=columns)) { jump(page); return; }
             int anchor = Math.max(0, Math.min(tops.length - 1, state.getInt("anchor_page")));
             float savedZoom = state.getFloat("zoom", 1);
             float offset = state.getFloat("anchor_offset", 0);
@@ -1601,6 +1655,13 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
             zoom = Float.isFinite(savedZoom) ? Math.max(1, Math.min(5, savedZoom)) : 1;
             alignJump = false;
             requestedPage = page;
+            if(columns!=0) {
+                panX=ReaderLayout.restorePan(pan,groupWidth()*zoom);
+                panY=ReaderLayout.restorePan(state.getFloat("pan_y_fraction",0),spreadHeight());
+                clamp();
+                viewportChanged();
+                return;
+            }
             position = tops[anchor] + (Float.isFinite(offset) ? offset : 0)
                     * (paperWidth() * ratios[anchor] + dp(12));
             panX = (Float.isFinite(pan) ? pan : 0) * paperWidth();
@@ -1689,15 +1750,20 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
             return ReaderLayout.visible(tops, position, position + getHeight() / zoom);
         }
 
+        private void updateProgress() {
+            if (!ready || scrubbing) return;
+            String label=progressLabel(page);
+            if(label.contentEquals(indicator.getText())) return;
+            indicator.setText(label);
+            indicator.setContentDescription(getString(R.string.reader_progress_access,page+1,pageCount,percent(page)));
+            if (android.os.Build.VERSION.SDK_INT>=30) seek.setStateDescription(label);
+        }
+
         private void viewportChanged() {
             if (ready && tops.length > 0) {
                 int current = columns!=0 ? page : ReaderLayout.current(tops, position, maxScroll(), dp(12), requestedPage);
                 if (current != page) { page = current; controls(); }
-                else if (!scrubbing && !progressLabel(page).contentEquals(indicator.getText())) {
-                    indicator.setText(progressLabel(page));
-                    indicator.setContentDescription(getString(R.string.reader_progress_access,page+1,pageCount,percent(page)));
-                    if (android.os.Build.VERSION.SDK_INT>=30) seek.setStateDescription(progressLabel(page));
-                }
+                else updateProgress();
                 if (!scaling) renderPage();
             }
             invalidate();
@@ -1774,7 +1840,7 @@ public final class ReaderActivity extends androidx.activity.ComponentActivity {
             if (swipe && event.getActionMasked()==MotionEvent.ACTION_UP && zoom==1) {
                 float distance=downX-event.getX();
                 if (Math.abs(distance)>Math.max(dp(36),Math.abs(downY-event.getY())))
-                    go(firstPage()+(distance>0 ? columns : -columns));
+                    movePage(distance>0 ? 1 : -1);
             }
             return true;
         }

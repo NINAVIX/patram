@@ -3,6 +3,8 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 required = {
+    "RecoveryTest": {"watermarkSurvivesRestartButDiscardDeletesOnlyTheStagedCopy",
+                     "invalidWatermarkCannotClaimSelectedDocumentsOrOtherFiles"},
     "TemporaryFilesTest": {"generatedFilesMatchCleanupRules", "countsThenClearsOnlyAbandonedWork"},
     "CompressionSafetyTest": {"restoreCompressionThroughRealDraftFilter", "legacyCompressionModesAndInvalidValues"},
     "ToolReviewTest": {"restoreCustomSizes"},

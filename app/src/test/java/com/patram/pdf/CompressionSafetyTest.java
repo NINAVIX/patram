@@ -14,6 +14,46 @@ import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
 import static org.junit.Assert.*;
 
 public class CompressionSafetyTest {
+    @Test public void textHeavyDocumentsKeepTextAndAlreadyPackedCopiesAreSkipped() throws Exception {
+        File original=tmp.newFile(), packed=tmp.newFile();
+        try(var pdf=new PDDocument()) {
+            for(int i=0;i<4;i++) {
+                var page=new PDPage();
+                pdf.addPage(page);
+                var font=new COSDictionary();
+                font.setItem(COSName.TYPE,COSName.FONT);
+                font.setItem(COSName.SUBTYPE,COSName.TYPE1);
+                font.setName(COSName.BASE_FONT,"Helvetica");
+                var fonts=new COSDictionary();
+                fonts.setItem(COSName.getPDFName("F1"),font);
+                page.setResources(new PDResources());
+                page.getResources().getCOSObject().setItem(COSName.FONT,fonts);
+                var stream=new PDStream(pdf);
+                String lines="BT /F1 10 Tf 40 740 Td 12 TL\n"+
+                        ("(Invoice "+i+" - item total) Tj T*\n").repeat(50)+"ET\n";
+                try(var out=stream.createOutputStream()) {
+                    out.write(lines.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                }
+                page.setContents(stream);
+            }
+            pdf.save(original);
+        }
+        byte[] before=java.nio.file.Files.readAllBytes(original.toPath());
+        for(var preset:PdfCompression.Preset.values()) {
+            assertEquals(0,PdfCompression.write(original,preset,packed,()->false,n->{}));
+            assertTrue(packed.length()<original.length());
+            try(var pdf=PdfInput.open(packed); var source=PdfInput.open(original)) {
+                assertEquals(4,pdf.getNumberOfPages());
+                for(int i=0;i<4;i++) try(var in=source.getPage(i).getContents();var out=pdf.getPage(i).getContents()) {
+                    assertArrayEquals(in.readAllBytes(),out.readAllBytes());
+                }
+            }
+            File retry=tmp.newFile();
+            assertEquals(-1,PdfCompression.write(packed,preset,retry,()->false,n->{}));
+            assertEquals(0,retry.length());
+            assertArrayEquals(before,java.nio.file.Files.readAllBytes(original.toPath()));
+        }
+    }
     @Test public void preserveLayerAndStructureEntries() {
         var dictionary = new COSDictionary();
         dictionary.setInt(COSName.WIDTH, 2000);
@@ -164,8 +204,8 @@ public class CompressionSafetyTest {
 
     @Test public void unlockUsesEditorLimitWithoutRaisingRepairOrImageLimits(){
         assertEquals(50*1024*1024,InputFiles.PDF_BYTES);
-        assertEquals(InputFiles.PDF_BYTES,InputFiles.utilityLimit("Remove password"));
-        assertEquals(25*1024*1024,InputFiles.utilityLimit("Repair PDF"));
+        assertEquals(InputFiles.PDF_BYTES,InputFiles.utilityLimit(HomeTool.UNLOCK));
+        assertEquals(25*1024*1024,InputFiles.utilityLimit(HomeTool.REPAIR));
         assertEquals(25*1024*1024,InputFiles.IMAGE_BYTES);
     }
 }

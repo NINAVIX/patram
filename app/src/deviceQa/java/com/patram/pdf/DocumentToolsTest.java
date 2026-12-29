@@ -93,7 +93,7 @@ public class DocumentToolsTest { @org.junit.BeforeClass public static void initP
         }
         PdfGrayscale.write(input,output,()->false,n->{});
         try(var doc=PdfInput.open(output);var stream=doc.getPage(0).getContents()) {
-            var content=new String(stream.readAllBytes(),java.nio.charset.StandardCharsets.US_ASCII);
+            var content=new String(QaSupport.bytes(stream),java.nio.charset.StandardCharsets.US_ASCII);
             assertTrue(content.contains("0.2126 g"));
             assertTrue(content.contains("re"));
             assertFalse(content.contains("/Ink"));
@@ -118,7 +118,7 @@ public class DocumentToolsTest { @org.junit.BeforeClass public static void initP
         try(var pdf=PdfInput.open(output)) {
             var image=(PDImageXObject)pdf.getPage(0).getResources().getXObject(name);
             try(var stream=image.createInputStream()) {
-                assertArrayEquals(new byte[]{-1,0,54},stream.readAllBytes());
+                assertArrayEquals(new byte[]{-1,0,54},QaSupport.bytes(stream));
             }
         }
     }
@@ -134,7 +134,7 @@ public class DocumentToolsTest { @org.junit.BeforeClass public static void initP
         try(var zip=new ZipFile(out)) {
             assertEquals(2,zip.size());
             for(int i=1;i<=2;i++) try(var stream=zip.getInputStream(zip.getEntry(i+"-same.pdf"))) {
-                assertArrayEquals(Files.readAllBytes(input.toPath()),stream.readAllBytes());
+                assertArrayEquals(Files.readAllBytes(input.toPath()),QaSupport.bytes(stream));
             }
         }
     }

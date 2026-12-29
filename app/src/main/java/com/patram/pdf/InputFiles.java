@@ -14,8 +14,8 @@ final class InputFiles implements AutoCloseable {
     static final int IMAGE_BYTES = DocumentLimits.IMAGE_BYTES;
     private static final int REPAIR_BYTES = DocumentLimits.REPAIR_BYTES;
 
-    static int utilityLimit(String tool) {
-        return "Remove password".equals(tool) ? PDF_BYTES : REPAIR_BYTES;
+    static int utilityLimit(HomeTool tool) {
+        return tool==HomeTool.UNLOCK ? PDF_BYTES : REPAIR_BYTES;
     }
 
     static final class SizeLimitExceeded extends IOException {}

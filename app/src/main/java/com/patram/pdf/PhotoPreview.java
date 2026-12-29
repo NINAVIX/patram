@@ -26,6 +26,7 @@ final class PhotoPreview extends ToolViews {
     private Runnable pending;
     private Bitmap rendered;
     private PhotoLayout ready;
+    private final PhotoEstimate estimate=new PhotoEstimate();
     private static final float MM=72f/25.4f;
 
     PhotoPreview(ToolViews ui,LinearLayout fields,List<MergeActivity.Source> sources,List<ImageEdit> edits,Workspace draft){
@@ -187,32 +188,33 @@ final class PhotoPreview extends ToolViews {
         try {layout=settings();}
         catch(IllegalArgumentException invalid){status.setText(R.string.photo_bounds);return;}
         int ticket=generation;
-        File input=sources.get(index).file();
-        ImageEdit edit=edits.get(index);
+        var pages=new java.util.ArrayList<PhotoEstimate.Page>();
+        for(int i=0;i<sources.size();i++)
+            pages.add(new PhotoEstimate.Page(sources.get(i).file(),edits.get(i),layout));
+        int selected=index;
         status.setText(R.string.photo_loading);
-        pending=()->worker.execute(()->render(ticket,input,edit,layout));
+        pending=()->worker.execute(()->render(ticket,pages,selected));
         body.postDelayed(pending,180);
     }
 
-    private void render(int ticket,File input,ImageEdit edit,PhotoLayout layout){
+    private void render(int ticket,List<PhotoEstimate.Page> pages,int selected){
         if(ticket!=generation || worker.closed())return;
+        var current=pages.get(selected);
+        PhotoLayout layout=current.layout();
         File tmp=null;
         Bitmap bitmap=null;
         int message=R.string.photo_failed;
-        long previewBytes=0;
         int[] size=new int[2];
         try {
             tmp=TemporaryFiles.create(TemporaryFiles.Kind.PREVIEW, ".pdf",host.getCacheDir());
-            PdfImages.toPdf(List.of(input),List.of(edit),layout,tmp,
-                    ()->ticket!=generation || worker.closed(),n->{});
+            writePreview(current,tmp,()->ticket!=generation || worker.closed());
             if(ticket!=generation || worker.closed())return;
-            previewBytes=tmp.length();
+            estimate.remember(current,tmp.length());
             bitmap=PdfPreview.render(tmp,0,1200,1600,size);
         } catch(PdfImages.CropLimit large){message=R.string.photo_limit;}
         catch(IOException | RuntimeException | OutOfMemoryError error){
             if(ticket==generation)Diagnostics.record(Diagnostics.Task.RENDER,error);
         } finally {if(tmp!=null)tmp.delete();}
-        long measured=previewBytes;
         Bitmap result=bitmap;
         int error=message;
         host.runOnUiThread(()->{
@@ -225,11 +227,40 @@ final class PhotoPreview extends ToolViews {
             page.setImageBitmap(result);
             status.setText(getString(R.string.photo_dimensions,
                     (layout.width()==0?size[0]:layout.width())/MM,(layout.height()==0?size[1]:layout.height())/MM));
-            long estimate=measured;
-            for(int i=0;i<sources.size();i++) if(i!=index) estimate+=sources.get(i).size();
-            status.append(getString(R.string.photo_estimated,android.text.format.Formatter.formatFileSize(host,estimate)));
+            String dimensions=status.getText().toString();
+            status.append(getString(R.string.photo_estimating));
             ready=layout;
             create.setEnabled(true);
+            worker.execute(()->estimateTotal(ticket,pages,dimensions));
+        });
+    }
+
+    static void writePreview(PhotoEstimate.Page page,File output,java.util.function.BooleanSupplier stop) throws IOException {
+        PdfImages.toPdf(List.of(page.input()),List.of(page.edit()),page.layout(),output,stop,n->{});
+    }
+
+    private void estimateTotal(int ticket,List<PhotoEstimate.Page> pages,String dimensions) {
+        java.util.function.BooleanSupplier stop=()->ticket!=generation || worker.closed();
+        if(stop.getAsBoolean()) return;
+        long total;
+        try {
+            total=estimate.total(pages,item->{
+                File tmp=TemporaryFiles.create(TemporaryFiles.Kind.PREVIEW,".pdf",host.getCacheDir());
+                try {
+                    writePreview(item,tmp,stop);
+                    return tmp.length();
+                } finally { tmp.delete(); }
+            },stop);
+        } catch(IOException | RuntimeException | OutOfMemoryError failure) {
+            if(stop.getAsBoolean()) return;
+            total=0;
+        }
+        long bytes=total;
+        host.runOnUiThread(()->{
+            if(stop.getAsBoolean() || host.isDestroyed() || host.isFinishing()) return;
+            status.setText(dimensions);
+            status.append(bytes==0 ? getString(R.string.photo_estimate_missing) :
+                    getString(R.string.photo_estimated,android.text.format.Formatter.formatFileSize(host,bytes)));
         });
     }
 }

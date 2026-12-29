@@ -1,0 +1,5 @@
+- Keep reading progress steady during vertical scrolling.
+- Use larger reader controls and clearer accessibility labels.
+- Capture the end of handwritten signature strokes more accurately.
+- Copy the developer’s UPI ID from the bright red support button in About.
+- Improve recovery checks and automated testing across all 31 tools.

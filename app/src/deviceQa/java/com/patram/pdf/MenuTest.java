@@ -13,12 +13,64 @@ import static org.junit.Assert.*;
 public class MenuTest {
  final Instrumentation ins=InstrumentationRegistry.getInstrumentation();
  final Context c=ins.getTargetContext();
- String words(AccessibilityNodeInfo n){
- if(n==null)return "";
- String s=n.getText()==null?"":n.getText()+" ";
- for(int i=0;i<n.getChildCount()&&s.length()<180;i++)s+=words(n.getChild(i));
- return s;
+ private boolean matches(HomeTool tool,AccessibilityNodeInfo root,String name) {
+     if(root==null)return false;
+     String pkg=String.valueOf(root.getPackageName());
+     if(tool==HomeTool.REPAIR || tool==HomeTool.UNLOCK || tool==HomeTool.IMAGES)
+         return pkg.contains("documentsui") || (tool==HomeTool.IMAGES && (pkg.contains("photopicker") || pkg.contains("providers.media")));
+     if(tool==HomeTool.PRINT) return QaSupport.printPreview(root,2);
+     if(!c.getPackageName().equals(pkg))return false;
+     if(tool==HomeTool.VIEWER) return QaSupport.has(root,name) && QaSupport.has(root,c.getString(R.string.reader_ui_position));
+     int title=switch(tool) {
+         case MERGE -> R.string.grid_merge;
+         case WATERMARK -> R.string.mark_type;
+         case BOOKMARKS -> R.string.book_title;
+         case GRAYSCALE -> R.string.ui_grayscale_copy;
+         case ZIP -> R.string.archive_title;
+         case EXTRACTIMAGES, EXPORTTEXT -> R.string.export_ready;
+         case BATCH -> R.string.batch_menu;
+         default -> tool.titleRes;
+     };
+     return QaSupport.has(root,c.getString(title)) && !QaSupport.has(root,"Search PDF tools");
  }
+ private void clickAppButton(int id) throws Exception {
+     String text=c.getString(id);
+     QaSupport.await(text,()->{
+         var root=ins.getUiAutomation().getRootInActiveWindow();
+         if(root==null || !c.getPackageName().equals(String.valueOf(root.getPackageName()))) return false;
+         for(var node:root.findAccessibilityNodeInfosByText(text))
+             if(text.equalsIgnoreCase(String.valueOf(node.getText())) && node.isEnabled() && node.isClickable())
+                 return node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+         return false;
+     });
+ }
+
+ @Test public void offlineWebPageReachesSystemPdfPreview() throws Exception {
+     assertEquals("com.patram.pdf.qa24",c.getPackageName());
+     var auto=ins.getUiAutomation();
+     var act=(MergeActivity)ins.startActivitySync(new Intent(c,MergeActivity.class)
+             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
+     try {
+         var preview=MergeActivity.class.getDeclaredMethod("previewWebPage",String.class);
+         preview.setAccessible(true);
+         ins.runOnMainSync(()->{
+             try { preview.invoke(act,"data:text/html,%3Ch1%3EPatram%20QA%3C%2Fh1%3E"); }
+             catch(ReflectiveOperationException error) {throw new AssertionError(error);}
+         });
+         clickAppButton(R.string.ui_print_save_as_pdf);
+         QaSupport.await("page setup",()->QaSupport.has(auto.getRootInActiveWindow(),c.getString(R.string.web_layout)));
+         clickAppButton(android.R.string.ok);
+         QaSupport.await("one rendered web page",()->QaSupport.printPreview(auto.getRootInActiveWindow(),1));
+     } finally {
+         var root=auto.getRootInActiveWindow();
+         if(root!=null && "com.android.printspooler".equals(String.valueOf(root.getPackageName())))
+             auto.performGlobalAction(1);
+         ins.runOnMainSync(act::finish);
+         QaSupport.await("web editor closed",act::isDestroyed);
+     }
+ }
+
+ @SuppressWarnings("unchecked")
  @Test public void launchAll() throws Exception{
  assertEquals("com.patram.pdf.qa24",c.getPackageName());
  var auto=ins.getUiAutomation();
@@ -38,8 +90,9 @@ public class MenuTest {
  if(tool==HomeTool.FORM){var form=new PDAcroForm(doc);doc.getDocumentCatalog().setAcroForm(form);form.setNeedAppearances(true);var t=new PDTextField(form);t.setPartialName("City");form.getFields().add(t);}
  doc.save(f);}
  File g=File.createTempFile("second",".pdf",c.getCacheDir());java.nio.file.Files.copy(f.toPath(),g.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+ new WorkspaceStore(c).save(new Workspace(new WorkspaceStore(c).directory));
  var act=(MergeActivity)ins.startActivitySync(new Intent(c,MergeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
- ins.waitForIdleSync();Thread.sleep(230);
+ ins.waitForIdleSync();
  ins.runOnMainSync(()->{try{
  var sources=(List<MergeActivity.Source>)field.get(act);sources.clear();
  int count=tool.available(0)?0:tool.available(1)?1:2;
@@ -47,15 +100,22 @@ public class MenuTest {
  render.invoke(act);
  ((HomePanel)home.get(act)).run(tool);
  }catch(Exception ex){throw new RuntimeException(ex);}});
- Thread.sleep(850);
- var root=auto.getRootInActiveWindow();
- if(root==null){Thread.sleep(650);root=auto.getRootInActiveWindow();}
- String pkg=root==null?"none":String.valueOf(root.getPackageName());
- String summary=pkg.equals(c.getPackageName())||pkg.equals("com.android.printspooler")?words(root):"";
- android.util.Log.i("PatramMenuQA",tool.name()+" "+pkg+" "+summary.substring(0,Math.min(110,summary.length())).replace("\n"," "));
- if(root==null||summary.contains("Search PDF tools")||summary.contains("went wrong"))failures.add(tool.name());
- if(pkg.contains("documentsui")||pkg.contains("printspooler")||pkg.contains("photopicker")||tool==HomeTool.VIEWER)auto.performGlobalAction(1);
- Thread.sleep(170);ins.runOnMainSync(()->act.finish());Thread.sleep(180);
+ try {
+     QaSupport.await(tool.name(),()->matches(tool,auto.getRootInActiveWindow(),f.getName()));
+     android.util.Log.i("PatramMenuQA",tool.name()+" verified");
+ } catch(AssertionError e) { failures.add(tool.name()); }
+ finally {
+     var window=auto.getRootInActiveWindow();
+     if(matches(tool,window,f.getName()) &&
+             (!c.getPackageName().contentEquals(window.getPackageName()) || tool==HomeTool.VIEWER)){
+         auto.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+         QaSupport.await("return to editor",()->act.hasWindowFocus() || act.isDestroyed());
+     }
+     ins.runOnMainSync(act::finish);
+     QaSupport.await("editor closed",act::isDestroyed);
+     f.delete();
+     g.delete();
+ }
  }
  assertTrue(failures.toString(),failures.isEmpty());
  }

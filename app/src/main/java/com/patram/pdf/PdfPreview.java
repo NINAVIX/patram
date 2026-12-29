@@ -19,10 +19,39 @@ final class PdfPreview {
     }
 
     static Bitmap render(File file, int index, int width, int height, int[] dimensions) {
+        try (Session session=new Session(file)) {
+            return session.render(index,width,height,dimensions);
+        } catch (IOException | RuntimeException | OutOfMemoryError failure) {
+            return null;
+        }
+    }
+
+    /** Owned by one serial worker. Only the current page stays open during rendering. */
+    static final class Session implements AutoCloseable {
+        private final PdfRenderer renderer;
+        final int count;
+
+        Session(File source) throws IOException {
+            var descriptor=ParcelFileDescriptor.open(source,ParcelFileDescriptor.MODE_READ_ONLY);
+            try {
+                renderer=new PdfRenderer(descriptor);
+                count=renderer.getPageCount();
+            } catch(RuntimeException | IOException | Error failure) {
+                descriptor.close();
+                throw failure;
+            }
+        }
+
+        @Override public void close() { renderer.close(); }
+
+        Bitmap render(int index,int width,int height,int[] dimensions) {
+            return renderPage(renderer,index,width,height,dimensions);
+        }
+    }
+
+    private static Bitmap renderPage(PdfRenderer renderer,int index,int width,int height,int[] dimensions) {
         Bitmap bitmap = null;
-        try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
-             PdfRenderer renderer = new PdfRenderer(descriptor);
-             PdfRenderer.Page page = renderer.openPage(index)) {
+        try (PdfRenderer.Page page = renderer.openPage(index)) {
             if (dimensions!=null) {
                 dimensions[0]=page.getWidth();
                 dimensions[1]=page.getHeight();
@@ -33,7 +62,7 @@ final class PdfPreview {
             bitmap.eraseColor(Color.WHITE);
             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
             return bitmap;
-        } catch (IOException | RuntimeException | OutOfMemoryError failure) {
+        } catch (RuntimeException | OutOfMemoryError failure) {
             if (bitmap != null) bitmap.recycle();
             return null;
         }

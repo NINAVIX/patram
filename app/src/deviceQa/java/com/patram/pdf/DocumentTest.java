@@ -87,10 +87,10 @@ public class DocumentTest { @org.junit.BeforeClass public static void initPhone(
     }
 
     @Test public void protectRejectsWrongPasswordThenUnlocks() throws Exception {
-        PdfUtilities.write(input,"Protect PDF","temporary-test","",output);
+        PdfUtilities.write(input,HomeTool.PROTECT,"temporary-test","",output);
         assertThrows(InvalidPasswordException.class,()->PdfInput.open(output,"wrong"));
         File unlocked=tmp.newFile("unlocked.pdf");
-        PdfUtilities.write(output,"Remove password","temporary-test","",unlocked);
+        PdfUtilities.write(output,HomeTool.UNLOCK,"temporary-test","",unlocked);
         assertEquals(4,PdfInput.pageCount(unlocked));
     }
 
@@ -117,7 +117,7 @@ public class DocumentTest { @org.junit.BeforeClass public static void initPhone(
             assertEquals(0,PdfCompression.write(vector,preset,output,()->false,n->{}));
             assertTrue(output.length()<vector.length());
             try(var pdf=PdfInput.open(output);var in=pdf.getPage(0).getContents()) {
-                assertArrayEquals(data,in.readAllBytes());
+                assertArrayEquals(data,QaSupport.bytes(in));
             }
         }
     }

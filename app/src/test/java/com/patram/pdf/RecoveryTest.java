@@ -19,6 +19,37 @@ public class RecoveryTest {
     }
     @After public void close() { files.close(); }
 
+    @Test public void watermarkSurvivesRestartButDiscardDeletesOnlyTheStagedCopy() throws Exception {
+        File original=tmp.newFile("logo.png");
+        Files.write(original.toPath(),new byte[]{1,2,3});
+        File staged=files.stage(dir,Files.newInputStream(original.toPath()),10,()->false);
+        Workspace w=new Workspace(dir);
+        w.put("draft","Adjust watermark");
+        w.put("draftImage",staged.getName());
+        files.retain(staged);
+        files.close();
+        File restored=w.recoverDraft().watermarkInput(java.util.Set.of());
+        assertEquals(staged,restored);
+        files.adopt(restored);
+        files.release(restored);
+        assertFalse(staged.exists());
+        assertArrayEquals(new byte[]{1,2,3},Files.readAllBytes(original.toPath()));
+    }
+
+    @Test public void invalidWatermarkCannotClaimSelectedDocumentsOrOtherFiles() throws Exception {
+        File pdf=files.stage(dir,new ByteArrayInputStream(new byte[]{1}),10,()->false);
+        Workspace w=new Workspace(dir);
+        w.put("draft","Watermark PDF");
+        w.put("draftImage",pdf.getName());
+        assertNull(w.watermarkInput(java.util.Set.of(pdf)));
+        w.put("draftImage","../"+pdf.getName());
+        assertNull(w.watermarkInput(java.util.Set.of()));
+        w.put("draftImage",pdf.getName());
+        w.put("draft","Edit metadata");
+        assertNull(w.watermarkInput(java.util.Set.of()));
+        assertTrue(pdf.exists());
+    }
+
     @Test public void failedCanceledAndOversizeImportsRemovePartialCopies() {
         assertThrows(InputFiles.SizeLimitExceeded.class, () ->
                 files.stage(dir,new ByteArrayInputStream(new byte[10]),9,()->false));

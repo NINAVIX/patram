@@ -87,10 +87,10 @@ public class DocumentTest {
     }
 
     @Test public void protectRejectsWrongPasswordThenUnlocks() throws Exception {
-        PdfUtilities.write(input,"Protect PDF","temporary-test","",output);
+        PdfUtilities.write(input,HomeTool.PROTECT,"temporary-test","",output);
         assertThrows(InvalidPasswordException.class,()->PdfInput.open(output,"wrong"));
         File unlocked=tmp.newFile("unlocked.pdf");
-        PdfUtilities.write(output,"Remove password","temporary-test","",unlocked);
+        PdfUtilities.write(output,HomeTool.UNLOCK,"temporary-test","",unlocked);
         assertEquals(4,PdfInput.pageCount(unlocked));
     }
 
@@ -108,13 +108,13 @@ public class DocumentTest {
             page.setContents(stream);
             pdf.save(large);
         }
-        PdfUtilities.write(large,"Protect PDF","temporary-test","",output);
+        PdfUtilities.write(large,HomeTool.PROTECT,"temporary-test","",output);
         assertTrue(output.length()>25L*1024*1024);
         try(var files=new InputFiles()){
             File selected=files.stage(tmp.getRoot(),Files.newInputStream(output.toPath()),
-                    InputFiles.utilityLimit("Remove password"),()->false);
+                    InputFiles.utilityLimit(HomeTool.UNLOCK),()->false);
             File unlocked=tmp.newFile("large-unlocked.pdf");
-            PdfUtilities.write(selected,"Remove password","temporary-test","",unlocked);
+            PdfUtilities.write(selected,HomeTool.UNLOCK,"temporary-test","",unlocked);
             assertEquals(1,PdfInput.pageCount(unlocked));
             try(var check=PdfInput.open(unlocked)){assertFalse(check.isEncrypted());}
         }

@@ -24,7 +24,7 @@ public class RoundTripTest {
  assertTrue(PageDifference.between(rendered,rendered).changed.isEmpty());
  b.eraseColor(Color.BLUE);
  assertFalse(PageDifference.between(rendered,b).changed.isEmpty());
- PdfUtilities.write(pdf,"Edit metadata","QA title","QA author",other);
+ PdfUtilities.write(pdf,HomeTool.METADATA,"QA title","QA author",other);
  try(var doc=PDDocument.load(other)){assertEquals("QA title",doc.getDocumentInformation().getTitle());assertEquals("QA author",doc.getDocumentInformation().getAuthor());}
  try(var doc=new PDDocument()){
  doc.addPage(new PDPage());doc.addPage(new PDPage());
@@ -33,7 +33,7 @@ public class RoundTripTest {
  PdfPages.write(pdf,List.of(1),Set.of(),0,other);
  assertEquals(1,PdfInput.pageCount(other));
  File text=tmp.newFile("export.txt");
- PdfUtilities.write(other,"Export text","","",text);
+ PdfUtilities.write(other,HomeTool.EXPORTTEXT,"","",text);
  assertTrue(new String(java.nio.file.Files.readAllBytes(text.toPath())).contains("sample content"));
  }
 }

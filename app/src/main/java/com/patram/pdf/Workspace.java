@@ -55,6 +55,31 @@ final class Workspace {
         return result;
     }
 
+    void draft(DraftKind kind) {
+        put("draftVersion",DraftKind.VERSION);
+        put("draft",kind.name());
+    }
+
+    DraftKind kind() { return DraftKind.read(this); }
+
+    HomeTool directTool() {
+        return switch(get("direct")) {
+            case "UNLOCK","Remove password" -> HomeTool.UNLOCK;
+            case "REPAIR","Repair PDF" -> HomeTool.REPAIR;
+            default -> null;
+        };
+    }
+
+    File watermarkInput(java.util.Set<File> retained) {
+        String leaf = get("draftImage");
+        if (!leaf.matches("patram-input-[0-9]+[.]tmp") ||
+                !(kind()==DraftKind.ADJUST_WATERMARK || kind()==DraftKind.WATERMARK)) return null;
+        File file = new File(directory, leaf);
+        if (retained.contains(file) || java.nio.file.Files.isSymbolicLink(file.toPath())
+                || !file.isFile() || file.length() > InputFiles.IMAGE_BYTES) return null;
+        return file;
+    }
+
     Workspace recoverDraft() {
         Workspace draft = new Workspace(directory);
         state.forEach((key,value) -> {
@@ -62,8 +87,10 @@ final class Workspace {
                     || key.startsWith("ink.") || key.equals("inkCount") || key.startsWith("crop")
                     || key.equals("overlayAngle")) draft.put(key,value);
         });
+        DraftKind kind=kind();
+        if(kind!=null) draft.draft(kind);
         // v1.8.0 saved these outside the draft namespace.
-        if ("Compress PDF".equals(get("draft"))) {
+        if (kind==DraftKind.COMPRESS) {
             draft.put("draftSizeMode", compressionMode());
             draft.put("draftJpegQuality", compressionQuality());
         }
@@ -87,7 +114,7 @@ final class Workspace {
     }
 
     void compression(PdfCompression.Preset preset, boolean flatten) {
-        put("draft", "Compress PDF");
+        draft(DraftKind.COMPRESS);
         put("draftCompression", preset.name());
         put("draftFlatten", preset == PdfCompression.Preset.EXTREME && flatten);
     }
@@ -102,9 +129,9 @@ final class Workspace {
     }
 
     boolean matchesDraft(boolean images, List<File> active) {
-        if (get("draft").isEmpty() || active.isEmpty()
+        if (kind()==null || active.isEmpty()
                 || !get("editing").equals(active.get(0).getName())) return false;
-        if ("Images to PDF".equals(get("draft"))) {
+        if (kind()==DraftKind.IMAGES) {
             return images && number("draftImages", -1) == active.size();
         }
         return !images && active.size() == 1;

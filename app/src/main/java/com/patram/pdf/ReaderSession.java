@@ -42,6 +42,8 @@ final class ReaderSession {
         state.putFloat("anchor_offset", saved.getFloat("anchor_offset", 0));
         state.putFloat("zoom", saved.getFloat("zoom", 1));
         state.putFloat("pan_fraction", saved.getFloat("pan_fraction", 0));
+        state.putFloat("pan_y_fraction", saved.getFloat("pan_y_fraction", 0));
+        state.putInt("viewport_columns",saved.getInt("viewport_columns",-1));
         state.putBoolean("dark", saved.getBoolean("dark", false));
         state.putBoolean("invert", saved.getBoolean("invert", false));
         state.putString("bookmarks", saved.getString("bookmarks", ""));
@@ -76,6 +78,8 @@ final class ReaderSession {
                 .putFloat("anchor_offset", state.getFloat("anchor_offset"))
                 .putFloat("zoom", state.getFloat("zoom", 1))
                 .putFloat("pan_fraction", state.getFloat("pan_fraction"))
+                .putFloat("pan_y_fraction",state.getFloat("pan_y_fraction"))
+                .putInt("viewport_columns",state.getInt("viewport_columns",-1))
                 .putBoolean("dark", state.getBoolean("dark"))
                 .putBoolean("invert", state.getBoolean("invert"))
                 .putString("bookmarks", state.getString("bookmarks", ""))

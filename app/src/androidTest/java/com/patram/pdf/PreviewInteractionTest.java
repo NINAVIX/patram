@@ -5,6 +5,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
+import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.ScrollView;
@@ -35,6 +36,13 @@ public class PreviewInteractionTest {
         pdf=File.createTempFile("selected-",".pdf",dir);
         try (var doc=new PDDocument()) {
             for(int i=0;i<8;i++) doc.addPage(new PDPage(i%2==0 ? new PDRectangle(640,200) : PDRectangle.A4));
+            try(var stream=new com.tom_roush.pdfbox.pdmodel.PDPageContentStream(doc,doc.getPage(0))) {
+                stream.beginText();
+                stream.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA,32);
+                stream.newLineAtOffset(160,90);
+                stream.showText("Patram reader");
+                stream.endText();
+            }
             doc.save(pdf);
         }
         var uri=FileProvider.getUriForFile(context,context.getPackageName()+".files",pdf);
@@ -70,7 +78,7 @@ public class PreviewInteractionTest {
     }
 
     private boolean hasCounter(View view) {
-        if(view instanceof TextView text && text.getText().toString().startsWith(reader.getString(R.string.reader_progress,5,8,"").split("%")[0])) return true;
+        if(view instanceof TextView text && text.getText().toString().replace("\n"," · ").startsWith(reader.getString(R.string.reader_progress,5,8,"").split("%")[0])) return true;
         if(view instanceof ViewGroup group) for(int i=0;i<group.getChildCount();i++)
             if(hasCounter(group.getChildAt(i))) return true;
         return false;
@@ -90,6 +98,32 @@ public class PreviewInteractionTest {
             assertFalse(actions.isEmpty());
             assertTrue(actions.get(0).getGlobalVisibleRect(bounds));
             assertEquals(actions.get(0).getHeight(),bounds.height());
+        });
+    }
+
+    @Test public void readerExposesLabeledNavigationAndAccessiblePageActions() throws Exception {
+        test.runOnMainSync(()->{
+            View area=mode(2);
+            var info=area.createAccessibilityNodeInfo();
+            assertNotNull(info.getContentDescription());
+            for(String key:java.util.List.of("previousPage","nextPage","indicator")) {
+                View control=(View)field(reader,key);
+                assertTrue(control.isShown());
+                assertFalse(android.text.TextUtils.isEmpty(control.getContentDescription()));
+                assertTrue(control.getWidth()>=Math.round(48*reader.getResources().getDisplayMetrics().density));
+                assertTrue(control.getHeight()>=Math.round(48*reader.getResources().getDisplayMetrics().density));
+            }
+            assertFalse(((View)field(reader,"previousPage")).isEnabled());
+            assertTrue(((View)field(reader,"nextPage")).isEnabled());
+            for(int id:new int[]{R.string.strip_next,R.string.strip_previous}) {
+                var action=area.createAccessibilityNodeInfo().getActionList().stream()
+                        .filter(a->reader.getString(id).equals(String.valueOf(a.getLabel())))
+                        .findFirst().orElseThrow(AssertionError::new);
+                assertTrue(area.performAccessibilityAction(action.getId(),null));
+                assertEquals(id==R.string.strip_next?2:0,slider().getProgress());
+            }
+            assertEquals(7,slider().getMax());
+            assertNotNull(slider().createAccessibilityNodeInfo().getRangeInfo());
         });
     }
 
@@ -134,6 +168,133 @@ public class PreviewInteractionTest {
         });
         await(()->list.isShown() && list.findViewHolderForAdapterPosition(1)!=null &&
                 list.findViewHolderForAdapterPosition(1).itemView.isSelected());
+    }
+
+    private static Object field(Object host,String name) {
+        try {
+            var f=host.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(host);
+        } catch(ReflectiveOperationException e) { throw new AssertionError(e); }
+    }
+
+    private View mode(int columns) {
+        var prefs=reader.getPreferences(0);
+        int old=prefs.getInt("reading_columns",0);
+        try {
+            var set=ReaderActivity.class.getDeclaredMethod("setReadingMode",int.class);
+            set.setAccessible(true);
+            set.invoke(reader,columns);
+            return (View)field(reader,"image");
+        } catch(ReflectiveOperationException e) { throw new AssertionError(e); }
+        finally { prefs.edit().putInt("reading_columns",old).apply(); }
+    }
+
+    private static void touch(View v,long start,int ms,int action,float x,float y) {
+        MotionEvent e=MotionEvent.obtain(start,start+ms,action,x*v.getWidth(),y*v.getHeight(),0);
+        try { assertTrue(v.dispatchTouchEvent(e)); } finally { e.recycle(); }
+    }
+
+    @Test public void swipeAndButtonsUseTheSameSpreadBoundaries() {
+        test.runOnMainSync(()->{
+            View v=mode(2);
+            View back=(View)field(reader,"previousPage"), next=(View)field(reader,"nextPage");
+            assertFalse(back.isEnabled());
+            long t=android.os.SystemClock.uptimeMillis();
+            touch(v,t,0,MotionEvent.ACTION_DOWN,.8f,.5f);
+            touch(v,t,50,MotionEvent.ACTION_MOVE,.5f,.5f);
+            touch(v,t,100,MotionEvent.ACTION_UP,.2f,.5f);
+            assertEquals(2,slider().getProgress());
+            next.performClick();
+            assertEquals(4,slider().getProgress());
+            next.performClick();
+            assertEquals(6,slider().getProgress());
+            assertFalse(next.isEnabled());
+            back.performClick();
+            assertEquals(4,slider().getProgress());
+        });
+    }
+
+    @Test public void doubleTapZoomAndDragPanSurviveViewportRestore() {
+        test.runOnMainSync(()->{
+            View v=mode(1);
+            long t=android.os.SystemClock.uptimeMillis();
+            for(int n=0;n<2;n++) {
+                touch(v,t+n*100,0,MotionEvent.ACTION_DOWN,.5f,.5f);
+                touch(v,t+n*100,30,MotionEvent.ACTION_UP,.5f,.5f);
+            }
+            assertTrue((float)field(v,"zoom")>1);
+            touch(v,t+500,0,MotionEvent.ACTION_DOWN,.7f,.5f);
+            touch(v,t+500,60,MotionEvent.ACTION_MOVE,.3f,.5f);
+            touch(v,t+500,120,MotionEvent.ACTION_UP,.2f,.5f);
+            float x=(float)field(v,"panX");
+            assertTrue(x<0);
+            assertEquals(0,slider().getProgress());
+            try {
+                var save=v.getClass().getDeclaredMethod("capture",Bundle.class);
+                var restore=v.getClass().getDeclaredMethod("restore",Bundle.class);
+                save.setAccessible(true);
+                restore.setAccessible(true);
+                Bundle b=new Bundle();
+                save.invoke(v,b);
+                mode(1);
+                restore.invoke(v,b);
+                assertEquals(x,(float)field(v,"panX"),.01);
+                assertEquals(2.5f,(float)field(v,"zoom"),.01);
+            } catch(ReflectiveOperationException e) { throw new AssertionError(e); }
+        });
+    }
+
+    @Test public void changingProgressKeepsSliderAndViewportStable() throws Exception {
+        test.runOnMainSync(()->mode(0));
+        await(()->slider().getWidth()>0 && ((TextView)field(reader,"indicator")).getLineCount()>0);
+        test.waitForIdleSync();
+        var bounds=new android.graphics.Rect();
+        int[] height={0};
+        test.runOnMainSync(()->{
+            slider().getHitRect(bounds);
+            height[0]=((View)field(reader,"image")).getHeight();
+        });
+        for(String percent:new String[]{"9","9.99","10","99.99","100"}) {
+            test.runOnMainSync(()->{
+                TextView label=(TextView)field(reader,"indicator");
+                boolean stacked=(boolean)field(reader,"stackedProgress");
+                label.setText(reader.getString(stacked?R.string.reader_progress_stacked:R.string.reader_progress,3,8,percent));
+            });
+            test.waitForIdleSync();
+            test.runOnMainSync(()->{
+                var current=new android.graphics.Rect();
+                slider().getHitRect(current);
+                assertEquals(bounds,current);
+                assertEquals(height[0],((View)field(reader,"image")).getHeight());
+            });
+        }
+    }
+
+    @Test public void dragScrollsContinuousReader() {
+        test.runOnMainSync(()->{
+            View v=mode(0);
+            long t=android.os.SystemClock.uptimeMillis();
+            touch(v,t,0,MotionEvent.ACTION_DOWN,.5f,.85f);
+            touch(v,t,80,MotionEvent.ACTION_MOVE,.5f,.25f);
+            touch(v,t,150,MotionEvent.ACTION_UP,.5f,.2f);
+            assertTrue((double)field(v,"position")>0);
+        });
+    }
+
+    @Test public void longPressSelectsOnlyTouchedWord() throws Exception {
+        test.runOnMainSync(()->mode(1));
+        await(()->((android.util.LruCache<?,?>)field(reader,"pages")).snapshot().containsKey(0));
+        View v=(View)field(reader,"image");
+        long t=android.os.SystemClock.uptimeMillis();
+        test.runOnMainSync(()->touch(v,t,0,MotionEvent.ACTION_DOWN,.32f,.5f));
+        try {
+            await(()->field(v,"selected")!=null);
+            test.runOnMainSync(()->assertEquals("Patram",((TextMap)field(v,"selected")).selected()));
+        } finally {
+            test.runOnMainSync(()->touch(v,t,(int)(android.os.SystemClock.uptimeMillis()-t),
+                    MotionEvent.ACTION_UP,.32f,.5f));
+        }
     }
 
     @Test public void readingModesKeepPageAndChangeVisiblePair() throws Exception {

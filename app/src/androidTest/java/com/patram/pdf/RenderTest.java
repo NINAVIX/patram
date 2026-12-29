@@ -17,6 +17,24 @@ import org.junit.rules.TemporaryFolder;
 import static org.junit.Assert.*;
 
 public class RenderTest {
+    @Test public void previewSessionRendersBackAndForthAfterInvalidRequest() throws Exception {
+        File file=tmp.newFile("batch.pdf");
+        try(var pdf=new PDDocument()) {
+            pdf.addPage(new PDPage(new PDRectangle(100,200)));
+            pdf.addPage(new PDPage(new PDRectangle(200,100)));
+            pdf.save(file);
+        }
+        try(var preview=new PdfPreview.Session(file)) {
+            assertEquals(2,preview.count);
+            assertNull(preview.render(2,120,120,null));
+            for(int page:new int[]{0,1,0}) {
+                Bitmap b=preview.render(page,120,120,null);
+                assertNotNull(b);
+                assertEquals(page==0?60:120,b.getWidth());
+                b.recycle();
+            }
+        }
+    }
     @Rule public TemporaryFolder tmp = new TemporaryFolder(
             InstrumentationRegistry.getInstrumentation().getTargetContext().getCacheDir());
 
@@ -251,6 +269,104 @@ public class RenderTest {
         try(var zip=new java.util.zip.ZipFile(word)) {
             assertNotNull(zip.getEntry("word/media/image1.png"));
             assertNotNull(zip.getEntry("word/_rels/document.xml.rels"));
+        }
+    }
+
+    @Test public void scannedAndMixedPagesKeepContrastTextAndPageOrder() throws Exception {
+        File input=tmp.newFile("scan.pdf"),out=tmp.newFile("smaller.pdf");
+        Bitmap scan=Bitmap.createBitmap(1200,1600,Bitmap.Config.ARGB_8888);
+        try(var doc=new PDDocument()) {
+            Random noise=new Random(42);
+            int[] line=new int[1200];
+            for(int y=0;y<1600;y++) {
+                for(int x=0;x<1200;x++) {
+                    int gray=(y%160<32 && x>120 && x<1000?10:225)+noise.nextInt(25);
+                    line[x]=Color.rgb(gray,gray,gray);
+                }
+                scan.setPixels(line,0,line.length,0,y,line.length,1);
+            }
+            var layer=JPEGFactory.createFromImage(doc,scan,.99f);
+            for(int i=0;i<2;i++) {
+                var page=new PDPage(new PDRectangle(300,400));
+                doc.addPage(page);
+                try(var stream=new PDPageContentStream(doc,page)) {
+                    stream.drawImage(layer,0,0,300,400);
+                    if(i==1) {
+                        stream.beginText();
+                        stream.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA,14);
+                        stream.newLineAtOffset(30,20);
+                        stream.showText("Searchable invoice 314");
+                        stream.endText();
+                    }
+                }
+            }
+            doc.save(input);
+        } finally {scan.recycle();}
+        byte[] original=java.nio.file.Files.readAllBytes(input.toPath());
+        for(var preset:PdfCompression.Preset.values()) {
+            assertEquals(0,PdfCompression.write(input,preset,out,()->false,n->{}));
+            assertTrue(out.length()<input.length());
+            try(var doc=PdfInput.open(out)) {
+                assertEquals(2,doc.getNumberOfPages());
+                assertEquals("",PageText.extract(doc,0));
+                assertEquals("Searchable invoice 314",PageText.extract(doc,1));
+            }
+            for(int i=0;i<2;i++) {
+                Bitmap result=PdfPreview.render(out,i,300,400);
+                assertNotNull(result);
+                try {
+                    assertTrue(Color.red(result.getPixel(140,44))<90);
+                    assertTrue(Color.red(result.getPixel(140,60))>180);
+                } finally {result.recycle();}
+            }
+            assertArrayEquals(original,java.nio.file.Files.readAllBytes(input.toPath()));
+        }
+    }
+
+    @Test public void editedPhotoPreviewsMatchExportAndEstimate() throws Exception {
+        File png=tmp.newFile("a.png"), jpg=tmp.newFile("b.jpg");
+        File preview=tmp.newFile("preview.pdf"), output=tmp.newFile("export.pdf");
+        Bitmap image=Bitmap.createBitmap(640,420,Bitmap.Config.ARGB_8888);
+        Random random=new Random(7);
+        try {
+            int[] line=new int[640];
+            for(int y=0;y<420;y++) {
+                for(int x=0;x<line.length;x++) line[x]=Color.rgb(x%256,y%256,random.nextInt(255));
+                image.setPixels(line,0,640,0,y,640,1);
+            }
+            try(var p=new java.io.FileOutputStream(png);var j=new java.io.FileOutputStream(jpg)) {
+                assertTrue(image.compress(Bitmap.CompressFormat.PNG,100,p));
+                assertTrue(image.compress(Bitmap.CompressFormat.JPEG,88,j));
+            }
+        } finally {image.recycle();}
+        var files=java.util.List.of(png,jpg);
+        var edits=java.util.List.of(new ImageEdit(1,.2f,.3f,.55f,.7f),ImageEdit.ORIGINAL.clockwise());
+        var cache=new PhotoEstimate();
+        for(var layout:java.util.List.of(new PhotoLayout(0,0,0,PhotoLayout.Fit.CONTAIN),
+                new PhotoLayout(300,480,24,PhotoLayout.Fit.COVER),
+                new PhotoLayout(420,280,0,PhotoLayout.Fit.STRETCH),
+                new PhotoLayout(480,300,24,PhotoLayout.Fit.CONTAIN))) {
+            PdfImages.toPdf(files,edits,layout,output,()->false,n->{});
+            var pages=java.util.List.of(new PhotoEstimate.Page(png,edits.get(0),layout),
+                    new PhotoEstimate.Page(jpg,edits.get(1),layout));
+            long previous=0;
+            for(int i=0;i<2;i++) {
+                PhotoPreview.writePreview(pages.get(i),preview,()->false);
+                cache.remember(pages.get(i),preview.length());
+                Bitmap expected=PdfPreview.render(preview,0,600,800);
+                Bitmap actual=PdfPreview.render(output,i,600,800);
+                assertNotNull(expected);
+                assertNotNull(actual);
+                try { assertTrue(expected.sameAs(actual)); }
+                finally {expected.recycle();actual.recycle();}
+                long current=cache.total(pages,item->{
+                    PhotoPreview.writePreview(item,preview,()->false);
+                    return preview.length();
+                },()->false);
+                assertEquals(output.length(),current,output.length()*.02);
+                if(i==1) assertEquals(previous,current);
+                previous=current;
+            }
         }
     }
 
