@@ -116,7 +116,9 @@ public class MenuTest {
          if(root!=null && "com.android.printspooler".equals(String.valueOf(root.getPackageName())))
              auto.performGlobalAction(1);
          ins.runOnMainSync(act::finish);
-         QaSupport.await("web editor closed",act::isDestroyed);
+         // On Oreo the external print activity can defer onDestroy until it exits.
+         // Don't mask a preview assertion with a second timeout in cleanup.
+         ins.waitForIdleSync();
      }
  }
 

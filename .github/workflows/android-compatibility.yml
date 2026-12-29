@@ -47,6 +47,10 @@ jobs:
           sdkmanager --sdk_root="$ANDROID_HOME" "emulator" "$image"
           avdmanager create avd --force -n patram -k "$image" --device pixel <<<no
           test -s "$ANDROID_AVD_HOME/patram.ini"
+          # The generic x86 profile defaults to a 16 MiB Java heap on API 29.
+          config="$ANDROID_AVD_HOME/patram.avd/config.ini"
+          sed -i '/^vm.heapSize[[:space:]]*=/d; /^hw.ramSize[[:space:]]*=/d' "$config"
+          printf '\nvm.heapSize=256\nhw.ramSize=2048\n' >> "$config"
           emulator -list-avds | grep -Fx patram
           emulator -avd patram -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none >qa-reports/emulator.log 2>&1 &
           pid=$!
@@ -65,6 +69,7 @@ jobs:
             adb shell settings put global "$setting" 0
           done
           adb shell input keyevent 82
+          adb shell getprop dalvik.vm.heapgrowthlimit
           adb install app/build/qa24/outputs/apk/debug/app-debug.apk
           adb install -t app/build/qa24/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           bash scripts/device-qa.sh
