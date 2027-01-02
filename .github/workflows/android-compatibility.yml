@@ -29,7 +29,7 @@ jobs:
           java-version: '21.0.10+7'
           cache: gradle
       - name: Build isolated QA APKs
-        run: bash gradlew -I scripts/qa.gradle :app:assembleDebug :app:assembleDebugAndroidTest
+        run: bash gradlew --stacktrace -I scripts/qa.gradle :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Boot disposable emulator and run checks
         env:
           API: ${{ matrix.api }}
@@ -75,13 +75,12 @@ jobs:
             adb shell getprop dalvik.vm.heapsize
             adb root
             timeout 60 adb wait-for-device
-            adb shell stop
-            adb shell setprop dalvik.vm.heapsize 256m
             adb shell setprop dalvik.vm.heapgrowthlimit 192m
-            adb shell start
-            timeout 180 bash -c 'until adb shell pm path android 2>/dev/null | grep -q package:; do sleep 2; done'
+            adb shell setprop sys.boot_completed 0
+            adb shell setprop ctl.restart zygote
+            timeout 180 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
             adb unroot
-            timeout 60 adb wait-for-device
+            timeout 60 bash -c 'until adb shell id -u 2>/dev/null | grep -q 2000; do sleep 2; done'
             test "$(adb shell getprop dalvik.vm.heapgrowthlimit)" = 192m
           fi
           adb shell svc power stayon true
