@@ -69,6 +69,21 @@ jobs:
             fi
             sleep 3
           done
+          # This API 29 image can boot without Dalvik heap properties, even
+          # with vm.heapSize configured. Apply the profile before starting tests.
+          if [[ "$API" == 29 && "$(adb shell getprop ro.kernel.qemu)" == 1 ]]; then
+            adb shell getprop dalvik.vm.heapsize
+            adb root
+            timeout 60 adb wait-for-device
+            adb shell stop
+            adb shell setprop dalvik.vm.heapsize 256m
+            adb shell setprop dalvik.vm.heapgrowthlimit 192m
+            adb shell start
+            timeout 180 bash -c 'until adb shell pm path android 2>/dev/null | grep -q package:; do sleep 2; done'
+            adb unroot
+            timeout 60 adb wait-for-device
+            test "$(adb shell getprop dalvik.vm.heapgrowthlimit)" = 192m
+          fi
           adb shell svc power stayon true
           adb shell settings put system screen_off_timeout 3600000
           for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
