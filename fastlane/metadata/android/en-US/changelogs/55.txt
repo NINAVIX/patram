@@ -1,0 +1,2 @@
+- Show the skipped-image report on Android 8 when no images can be exported, instead of failing while closing an empty ZIP.
+- Improve compatibility testing for Android 8.0 through 10, including web printing and photo compression.

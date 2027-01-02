@@ -1,7 +1,4 @@
-Patram 2.0.0 (version code 54)
+Patram 2.0.1 (version code 55)
 
-- Keep reading progress steady during vertical scrolling.
-- Use larger reader controls and clearer accessibility labels.
-- Capture the end of handwritten signature strokes more accurately.
-- Copy the developer’s UPI ID from the bright red support button in About.
-- Improve recovery checks and automated testing across all 31 tools.
+- Show the skipped-image report on Android 8 when no images can be exported, instead of failing while closing an empty ZIP.
+- Improve compatibility testing for Android 8.0 through 10, including web printing and photo compression.

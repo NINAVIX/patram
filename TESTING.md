@@ -55,7 +55,7 @@ Before publishing, check the following manually with non-sensitive files.
 
 Run `python scripts/check-release.py` from the project root to compare Gradle, release notes, changelog, F-Droid metadata and website download links.
 
-For a signed build, run `python scripts/check-release.py --tag v2.0.0 --assets ../` with the actual tag and directory containing the release APK and SHA256 text file. Set ANDROID_HOME or pass --build-tools with the SDK build-tools directory. This also checks the APK package, version, checksum and signing certificate. No signing secrets are needed.
+For a signed build, run `python scripts/check-release.py --tag v2.0.1 --assets ../` with the actual tag and directory containing the release APK and SHA256 text file. Set ANDROID_HOME or pass --build-tools with the SDK build-tools directory. This also checks the APK package, version, checksum and signing certificate. No signing secrets are needed.
 
 Run `./gradlew :app:connectedDebugAndroidTest` on a test device or emulator to exercise the image-heavy PDF fixture at all three compression levels. Building the test APK alone does not execute this check.
 
