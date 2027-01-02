@@ -7,8 +7,8 @@ mkdir -p qa-reports
 run_tests() {
   local path="qa-reports/$1.txt"
   shift
-  adb shell am instrument -w -r "$@" "$runner" | tr -d '\r' | tee "$path"
-  grep -Eq '^OK \([1-9][0-9]* tests?\)' "$path"
+  adb shell am instrument -w -r "$@" "$runner" | tr -d '\r' | tee "$path" || return 1
+  grep -Eq '^OK \([1-9][0-9]* tests?\)' "$path" || return 1
   grep -q '^INSTRUMENTATION_CODE: -1' "$path"
 }
 original=$(adb shell settings get system font_scale | tr -d '\r')
@@ -26,7 +26,17 @@ done
 # Start WebView and the print spooler without any editor windows from the menu sweep.
 web='com.patram.pdf.MenuTest#offlineWebPageReachesSystemPdfPreview'
 adb shell am force-stop "$pkg"
-run_tests web -e class "$web"
+if ! run_tests web -e class "$web"; then
+  # Only retry when the system, not the preview, owned focus at timeout.
+  grep -Eq 'Timed out waiting for one rendered web page active=(android|none) window=' qa-reports/web.txt || exit 1
+  mv qa-reports/web.txt qa-reports/web-first-attempt.txt
+  adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
+  adb logcat -d -t 300 -s AndroidRuntime:E ActivityManager:W PrintSpooler:W || true
+  adb shell am force-stop "$pkg"
+  adb shell am force-stop com.android.printspooler
+  adb shell input keyevent HOME
+  run_tests web -e class "$web"
+fi
 adb shell am force-stop "$pkg"
 run_tests core -e notClass "com.patram.pdf.RestartTest,$web"
 cat qa-reports/web.txt qa-reports/core.txt > qa-reports/suite.txt
